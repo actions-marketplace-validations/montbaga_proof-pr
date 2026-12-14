@@ -45,7 +45,7 @@ test('without --yes it is only a preview and nothing is sent', async () => {
     const api = async () => {
       throw new Error('must not call GitHub');
     };
-    const res = await postNote({ cwd: r.dir, file, base: 'main', api });
+    const res = await postNote({ cwd: r.dir, file, base: 'main', env: {}, api });
     assert.equal(res.status, 'preview');
     assert.equal(res.repo, 'acme/widgets');
     assert.match(res.target, /branch "fix"/);
@@ -59,10 +59,10 @@ test('posts one comment, then updates that same comment, and leaves other people
   try {
     const someoneElse = { id: 1, user: { login: 'bob' }, body: `${MARKER}\n\nbob's note` };
     const gh = fakeGitHub({ headSha, comments: [someoneElse] });
-    const first = await postNote({ cwd: r.dir, file, base: 'main', yes: true, api: gh.api });
+    const first = await postNote({ cwd: r.dir, file, base: 'main', env: {}, yes: true, api: gh.api });
     assert.equal(first.status, 'posted');
     assert.equal(first.action, 'created');
-    const second = await postNote({ cwd: r.dir, file, base: 'main', yes: true, api: gh.api });
+    const second = await postNote({ cwd: r.dir, file, base: 'main', env: {}, yes: true, api: gh.api });
     assert.equal(second.action, 'updated');
     assert.equal(gh.comments.length, 2);
     assert.equal(someoneElse.body, `${MARKER}\n\nbob's note`);
@@ -77,7 +77,7 @@ test('refuses when the PR on GitHub is at different code than the proof', async 
   const { r, file } = setup();
   try {
     const gh = fakeGitHub({ headSha: 'f'.repeat(40) });
-    const res = await postNote({ cwd: r.dir, file, base: 'main', yes: true, api: gh.api });
+    const res = await postNote({ cwd: r.dir, file, base: 'main', env: {}, yes: true, api: gh.api });
     assert.equal(res.status, 'blocked');
     assert.match(res.reason, /Push \(or pull\) first/);
     assert.ok(!gh.calls.some((c) => c.startsWith('POST')));
@@ -93,7 +93,7 @@ test('refuses a note with errors before talking to GitHub', async () => {
     const api = async () => {
       throw new Error('must not call GitHub');
     };
-    const res = await postNote({ cwd: r.dir, file, base: 'main', yes: true, api });
+    const res = await postNote({ cwd: r.dir, file, base: 'main', env: {}, yes: true, api });
     assert.equal(res.status, 'blocked');
     assert.ok(res.check.errors.some((e) => e.includes('inventedHelper')));
   } finally {

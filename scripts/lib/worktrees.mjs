@@ -12,19 +12,28 @@ import {
 } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { git, gitOk } from './git.mjs';
 import { redact } from './secrets.mjs';
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** Every way a folder can show up in tool output: as written, with / or doubled \\ (inside quoted text), and in file:// links. */
 function pathForms(p) {
-  const forms = new Set([p, p.replace(/\\/g, '/')]);
+  const paths = new Set([p]);
   try {
-    const real = realpathSync.native(p);
-    forms.add(real);
-    forms.add(real.replace(/\\/g, '/'));
+    paths.add(realpathSync.native(p));
   } catch {}
-  return [...forms].sort((a, b) => b.length - a.length);
+  const forms = new Set();
+  for (const f of paths) {
+    forms.add(f);
+    forms.add(f.replace(/\\/g, '/'));
+    if (f.includes('\\')) forms.add(f.replace(/\\/g, '\\\\'));
+    try {
+      forms.add(pathToFileURL(f).pathname);
+    } catch {}
+  }
+  return [...forms].filter((f) => f.length > 3).sort((a, b) => b.length - a.length);
 }
 
 /** Remove our links first, so cleaning up can never reach into the user's real folders. */

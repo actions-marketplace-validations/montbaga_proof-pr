@@ -18,6 +18,7 @@ import { MARKER } from '../scripts/lib/github.mjs';
 import { makeRepo, goodNote } from './helpers.mjs';
 
 const TOOL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
+const CI_ENV = ['CI', 'GITHUB_ACTIONS', 'GITHUB_REPOSITORY', 'GITHUB_EVENT_PATH', 'GITHUB_STEP_SUMMARY', 'TF_BUILD', 'GITLAB_CI'];
 
 function fakeGitHub({ comments = [], me = null, draft = false } = {}) {
   const calls = [];
@@ -267,7 +268,7 @@ test('"note --auto" writes nothing unless the checks decided so, and never leave
     writeFileSync(notePath, 'an old note from an earlier run');
     // No AI key of any service reaches the command, so this test can never call a real AI.
     const env = { ...process.env };
-    for (const k of AI_KEY_NAMES) delete env[k];
+    for (const k of [...AI_KEY_NAMES, ...CI_ENV]) delete env[k];
     const cli = () => run(process.execPath, [join(TOOL_DIR, 'scripts', 'proof-pr.mjs'), 'note', '--auto', '--reuse-only'], { cwd: r.dir, env });
 
     let out = cli();
@@ -310,6 +311,8 @@ test('when the AI fails in a pipeline: the step stays green, the reason is kept,
     const env = { ...process.env };
     for (const k of AI_KEY_NAMES) delete env[k];
     env.PROOF_PR_AI_KEY = 'local-test-key';
+    // Run as on a person's computer, also when these tests run in CI.
+    for (const k of CI_ENV) delete env[k];
     const out = await new Promise((ok) => {
       const p = spawn(process.execPath, [join(TOOL_DIR, 'scripts', 'proof-pr.mjs'), 'note', '--auto', '--reuse-only', '--base', 'main'], { cwd: r.dir, env });
       let text = '';

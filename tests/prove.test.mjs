@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { prove, failingTests } from '../scripts/lib/prove.mjs';
+import { openWorktrees } from '../scripts/lib/worktrees.mjs';
+import { changeSet, resolveBase } from '../scripts/lib/git.mjs';
 import { makeRepo } from './helpers.mjs';
 
 test('the new test fails on the old code and passes on the new code: FIXED', () => {
@@ -28,6 +31,21 @@ test('the new test fails on the old code and passes on the new code: FIXED', () 
     const rec = JSON.parse(readFileSync(join(r.dir, '.git', 'proof-pr', 'proofs', `${p.id}.json`), 'utf8'));
     assert.equal(rec.verdict, 'fixed');
   } finally {
+    r.cleanup();
+  }
+});
+
+test('temporary folders are hidden in every form tools print them: plain, with /, with doubled \\, and in file:// links', () => {
+  const r = makeRepo();
+  const wt = openWorktrees(r.dir, changeSet(r.dir, resolveBase(r.dir, 'main')), {});
+  try {
+    const dir = wt.sides.before.dir;
+    const file = join(dir, 'tests', 'math.test.mjs');
+    const text = [file, file.replace(/\\/g, '/'), file.replace(/\\/g, '\\\\'), pathToFileURL(file).href].join('\n');
+    const out = wt.clean(text);
+    assert.doesNotMatch(out, /proof-pr-[A-Za-z0-9]{6}/, out);
+  } finally {
+    wt.close({});
     r.cleanup();
   }
 });

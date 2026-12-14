@@ -166,12 +166,12 @@ node proof-pr/scripts/proof-pr.mjs install
 ### On your computer, from the command line
 
 ```sh
-proof-pr info                    # what changed, which tests prove it, what is risky
-proof-pr prove --test auto       # runs the linked tests on the old and the new code
-proof-pr shots --page index.html --root site --phone   # before and after screenshots
-proof-pr note                    # with an AI key: writes the whole note
-proof-pr post --open             # preview in your browser, posts nothing
-proof-pr post --yes              # posts one comment on the pull request
+proof-pr info                     # what changed, which tests prove it, what is risky
+proof-pr prove --test auto        # runs the linked tests on the old and the new code
+proof-pr shots --page index.html  # before and after screenshots
+proof-pr note                     # with an AI key: writes the whole note
+proof-pr post --open              # preview in your browser, posts nothing
+proof-pr post --yes               # posts one comment on the pull request
 ```
 
 ### In your team's pipeline

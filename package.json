@@ -28,6 +28,13 @@
   "bin": {
     "proof-pr": "scripts/proof-pr.mjs"
   },
+  "files": [
+    "scripts",
+    "templates",
+    "SKILL.md",
+    "README.md",
+    "LICENSE.md"
+  ],
   "engines": {
     "node": ">=18"
   },
