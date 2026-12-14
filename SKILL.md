@@ -70,7 +70,7 @@ Which model: users never need to know model names. With no setting, proof-pr use
 8. **Post.** Only after a clear yes, run `post <note file> --yes` (add `--pr <number>` if needed). Running it again later updates the same comment instead of adding a second one. Give the user the comment link.
 
 9. **Set it up for the whole team (offer once per project).** If the project has no `.claude/skills/proof-pr/` folder, ask: "Want proof-pr in this project for the whole team, with checks on every push?" Only if yes:
-   - If screenshots were useful, add `--page <file>` (and `--phone`) to `setup-ci`, for example `setup-ci --page site/index.html --phone`.
+   - Screenshots are automatic for projects with web pages: each pull request photographs the pages it can make look different. `--page <file>` picks pages by hand, `--no-shots` turns them off.
    - Ask in plain words which AI notes the team wants: "fast and low-cost" (the default), "the best quality" (`--ai-quality best`), or "our own model" (`--ai-model NAME`, plus `--ai-url ADDRESS` for their own server). If they do not know, keep the default and say they can change it later with one line. Then run `setup-ci --test auto` with that choice. It finds out whether the project is on GitHub, GitLab or Azure DevOps.
    - Show the user the files it wrote and the "Next" steps it printed. Nothing is committed. Commit and push only if the user asks.
    - Explain in plain words:

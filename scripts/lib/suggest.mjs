@@ -91,15 +91,47 @@ export function suggestTests(root, ch) {
   };
 }
 
-/** If the PR changes how pages look, which pages to photograph. */
+const PAGE = /\.html?$/i;
+const STYLE_OR_COMPONENT = /\.(css|scss|sass|less|jsx|tsx|vue|svelte)$/i;
+const ASSET = /\.(css|scss|sass|less|m?js|jsx|tsx?|vue|svelte)$/i;
+const NOT_A_PAGE = /(^|\/)(node_modules|\.claude|dist|build|coverage)\//;
+
+/**
+ * Which pages a change can make look different: pages it edits, and every page that loads a changed file
+ * (a page naming styles.css, app.js, ...). One changed stylesheet used by 100 pages finds all 100. Test files
+ * and code no page loads do not count. Null when no page can look different.
+ */
 export function suggestPages(root, ch) {
-  const ui = ch.files.filter((f) => f.status !== 'D' && /\.(html?|css|scss|sass|less|jsx|tsx|vue|svelte)$/i.test(f.path));
-  if (!ui.length) return null;
-  const pages = new Set(ui.filter((f) => /\.html?$/i.test(f.path)).map((f) => f.path));
-  if (!pages.size) {
+  const live = ch.files.filter((f) => f.status !== 'D' && !isTestFile(f.path) && !NOT_A_PAGE.test(f.path));
+  const changedPages = live.filter((f) => PAGE.test(f.path)).map((f) => f.path);
+  const assets = live.filter((f) => ASSET.test(f.path)).map((f) => f.path);
+  if (!changedPages.length && !assets.length) return null;
+  const pages = new Set(changedPages);
+
+  // Pages that load a changed file, found by its name. A stylesheet written as .scss is loaded as .css, and a
+  // .ts or .jsx file as .js.
+  const names = new Set();
+  for (const a of assets) {
+    const name = posix.basename(a);
+    const stem = name.replace(/\.[^.]+$/, '');
+    names.add(name);
+    if (/\.(scss|sass|less)$/i.test(name)) names.add(`${stem}.css`);
+    if (/\.(tsx?|jsx|mjs)$/i.test(name)) names.add(`${stem}.js`);
+  }
+  if (names.size) {
+    const r = git(root, ['grep', '-l', '-F', ...[...names].flatMap((n) => ['-e', n]), ch.headSha, '--', '*.html', '*.htm'], { allowFail: true });
+    for (const line of r.code === 0 ? r.out.split('\n') : []) {
+      const p = line.slice(ch.headSha.length + 1).trim();
+      if (p && !NOT_A_PAGE.test(p)) pages.add(p);
+    }
+  }
+
+  // Styles or components that no page names (a bundled app): the nearest index.html above them.
+  const unnamed = assets.filter((a) => STYLE_OR_COMPONENT.test(a));
+  if (!pages.size && unnamed.length) {
     const all = new Set(listFiles(root, ch.headSha));
-    for (const f of ui) {
-      for (let d = posix.dirname(f.path); ; d = posix.dirname(d)) {
+    for (const a of unnamed) {
+      for (let d = posix.dirname(a); ; d = posix.dirname(d)) {
         const candidate = d === '.' ? 'index.html' : `${d}/index.html`;
         if (all.has(candidate)) {
           pages.add(candidate);
@@ -109,6 +141,8 @@ export function suggestPages(root, ch) {
       }
     }
   }
+  if (!pages.size && !unnamed.length) return null;
+
   let serve = null;
   const pkgFile = join(root, 'package.json');
   if (existsSync(pkgFile)) {
@@ -119,5 +153,32 @@ export function suggestPages(root, ch) {
       if (port) serve = { command: `npm run ${scripts.dev ? 'dev' : 'start'}`, port };
     } catch {}
   }
-  return { changed: ui.map((f) => f.path), pages: [...pages].slice(0, 5), serve };
+  const list = [...pages].sort();
+  return { changed: [...changedPages, ...assets], pages: list, total: list.length, serve };
+}
+
+// "auto" photographs every page a change can make look different, up to MAX_AUTO_PAGES. Phone-size pictures
+// too when there are no more than PHONE_UP_TO pages, so a change to 100 pages still finishes in a few minutes.
+export const MAX_AUTO_PAGES = 100;
+export const PHONE_UP_TO = 10;
+
+/**
+ * What to photograph for this change. setting: the "shots" setting.
+ * - a list: exactly those pages;  - false: nothing;
+ * - "auto": the pages this change can make look different (see suggestPages). Nothing when no page can, so a
+ *   site with thousands of pages is still quick.
+ */
+export function shotPlan(setting, root, ch) {
+  if (setting === false) return { list: [], off: true };
+  if (setting !== 'auto') return { list: [].concat(setting ?? []) };
+  const s = suggestPages(root, ch);
+  if (!s?.pages.length) return { list: [], noPage: true };
+  if (s.serve) return { list: [], serve: s.serve };
+  const pages = s.pages.slice(0, MAX_AUTO_PAGES);
+  return { list: [{ page: pages, phone: pages.length <= PHONE_UP_TO }], more: s.total - pages.length };
+}
+
+/** Does the project have web pages? Then setup-ci turns automatic screenshots on. */
+export function hasWebPages(root) {
+  return listFiles(root, 'HEAD').some((f) => /\.html?$/i.test(f) && !/(^|\/)(node_modules|\.claude|dist|build|coverage)\//.test(f));
 }

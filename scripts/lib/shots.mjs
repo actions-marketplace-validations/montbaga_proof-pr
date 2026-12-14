@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot, resolveBase, changeSet, commonDir, short, shownBase, baseLabel } from './git.mjs';
 import { openWorktrees } from './worktrees.mjs';
@@ -41,6 +41,20 @@ function describe(diff, before, after) {
   return text;
 }
 
+// Up to this many page-and-width pairs, every one is shown with its pictures. With more, a table lists them all
+// and pictures show only the biggest changes, so a change to 100 pages still gives a comment people can read.
+const SHOW_ALL = 6;
+const SHOW_CHANGED = 10;
+
+function shortStatus(e) {
+  if (e.before.missing && e.after.missing) return 'not found';
+  if (e.before.missing) return 'new page';
+  if (e.after.missing) return 'gone';
+  if (!e.diff) return 'could not compare';
+  if (!e.diff.changed) return 'no visible change';
+  return `${e.diff.boxes} area${e.diff.boxes === 1 ? '' : 's'} changed`;
+}
+
 export async function shots(cwd, opts = {}) {
   const pages = [].concat(opts.page ?? []).filter(Boolean);
   if (!pages.length) throw new Error('Say which page to photograph: --page <file or path>, for example --page index.html');
@@ -65,40 +79,136 @@ export async function shots(cwd, opts = {}) {
   const id = newId();
   const outDir = shotsDir(root, id);
   mkdirSync(outDir, { recursive: true });
+  const many = pages.length * views.length > SHOW_ALL;
+  const beforeLabel = `Before: ${baseLabel(baseRef, ch.baseSha, codeSpan)}`;
+  const afterLabel = `After: this PR at ${codeSpan(short(ch.headSha))}`;
+  const usedNames = new Set();
+
+  // Compare one page at one width right away, crop to the part that changed, and save its pictures. Only what the
+  // note needs is kept, so many pages never pile up in memory. In a long list, pages with no visible change get a
+  // line in the table, not pictures.
+  const finish = (page, viewName, view, before, after, afterAgain) => {
+    for (const r of [before, after]) if (r.png) r.size = pngSize(r.png);
+    let diff = null;
+    if (before.png && after.png) {
+      try {
+        diff = comparePng(before.png, after.png, { afterAgain });
+      } catch {}
+    }
+    const e = {
+      page,
+      viewName,
+      before: { missing: before.png ? null : before.missing },
+      after: { missing: after.png ? null : after.missing },
+      diff: diff && { changed: diff.changed, percent: diff.percent, boxes: diff.boxes?.length ?? 0 },
+      text: describe(diff, before, after),
+      changed: !diff || diff.changed > 0,
+      names: [],
+      lines: null,
+    };
+    if (many && !e.changed) return e;
+
+    // Long pages are cut to the changed part (or the top, if nothing changed), so the pictures stay readable.
+    const fullHeight = Math.max(before.size?.height ?? 0, after.size?.height ?? 0);
+    let top = 0;
+    let bottom = fullHeight - 1;
+    if (!opts.selector && !opts.noCrop && bottom + 1 > MAX_TALL) {
+      if (diff?.rows) {
+        top = Math.max(0, diff.rows.top - MARGIN);
+        bottom = Math.min(bottom, diff.rows.bottom + MARGIN, top + MAX_TALL - 1);
+      } else {
+        bottom = view.height - 1;
+      }
+    }
+    const cut = (buf) => (top === 0 && bottom + 1 >= pngSize(buf).height ? buf : cropRows(buf, top, bottom));
+    let base = `${slug(page)}${opts.selector ? '-part' : ''}-${viewName}`;
+    for (let n = 2; usedNames.has(base); n++) base = `${slug(page)}-${n}${opts.selector ? '-part' : ''}-${viewName}`;
+    usedNames.add(base);
+    const save = (name, buf) => {
+      writeFileSync(join(outDir, name), buf);
+      e.names.push(name);
+      return `proof-pr-shot://${id}/${name}`;
+    };
+    const cell = (r, side) => (r.png ? `![${side}](${save(`${base}-${side}.png`, cut(r.png))})` : `Not on this version (${r.missing})`);
+    const beforeCell = cell(before, 'before');
+    const afterCell = cell(after, 'after');
+    const wasCut = top > 0 || bottom + 1 < fullHeight;
+    const pictures = stacked
+      ? [beforeLabel, '', beforeCell, '', afterLabel, '', afterCell]
+      : [`| ${beforeLabel} | ${afterLabel} |`, '|---|---|', `| ${beforeCell} | ${afterCell} |`];
+    e.lines = [
+      `**Page ${codeSpan(page)}, ${view.width} px wide${viewName === 'phone' ? ' (phone)' : ''}**` +
+        `${opts.selector ? `, only ${codeSpan(opts.selector)}` : ''}${wasCut ? `, cut to ${top}-${bottom} px from the top` : ''}`,
+      '',
+      ...pictures,
+      '',
+      `**What changed:** ${e.text}`,
+    ];
+    if (diff && diff.changed > 0) {
+      e.lines.push('', '<details><summary>Show where it changed (red boxes)</summary>', '', `![Difference](${save(`${base}-diff.png`, cut(diff.png))})`, '', '</details>');
+    }
+    return e;
+  };
 
   const wt = openWorktrees(root, ch, { bring: opts.bring ?? [], link: opts.link ?? [] });
-  const raw = {}; // key -> { before, after }
+  const entries = [];
   let browser;
   let cleaned = false;
   try {
     browser = await launchBrowser();
-    for (const side of ['before', 'after']) {
-      const s = wt.sides[side];
-      if (opts.setup) {
-        const r = runShell(opts.setup, { cwd: s.dir, timeoutMs });
+    const sides = ['before', 'after'];
+    if (opts.setup) {
+      for (const side of sides) {
+        const r = runShell(opts.setup, { cwd: wt.sides[side].dir, timeoutMs });
         if (r.code !== 0) throw new Error(`The setup command failed on the ${side === 'before' ? 'old' : 'new'} code:\n${wt.clean(r.output).slice(-1500)}`);
       }
-      const server = opts.serve
-        ? await startServer(opts.serve, { cwd: s.dir, port: Number(opts.port ?? 3000) })
-        : await serveFolder(join(s.dir, siteRoot));
+    }
+    const shotOptions = (view) => ({ ...view, full: !opts.selector, selector: opts.selector, waitMs: Number(opts.wait ?? 400) });
+    if (opts.serve) {
+      // An app with its own server: one copy at a time, on its port.
+      const raw = {};
+      for (const side of sides) {
+        const server = await startServer(opts.serve, { cwd: wt.sides[side].dir, port: Number(opts.port ?? 3000) });
+        try {
+          for (const page of pages) {
+            for (const [viewName, view] of views) {
+              const key = `${page}|${viewName}`;
+              raw[key] ??= {};
+              const url = `http://127.0.0.1:${server.port}/${page.replace(/^\/+/, '')}`;
+              raw[key][side] = await browser.shoot(url, shotOptions(view));
+              // The new page is photographed twice: what differs between the two changes on every load.
+              if (side === 'after' && raw[key].after.png) raw[key].afterAgain = (await browser.shoot(url, shotOptions(view))).png;
+            }
+          }
+        } finally {
+          await server.close();
+        }
+      }
+      for (const page of pages) {
+        for (const [viewName, view] of views) {
+          const r = raw[`${page}|${viewName}`];
+          entries.push(finish(page, viewName, view, r.before, r.after, r.afterAgain));
+        }
+      }
+    } else {
+      // Plain files: both copies are served at once, so each page is photographed old and new back to back.
+      const servers = {};
+      for (const side of sides) servers[side] = await serveFolder(join(wt.sides[side].dir, siteRoot));
       try {
         for (const page of pages) {
           for (const [viewName, view] of views) {
-            const key = `${page}|${viewName}`;
-            raw[key] ??= {};
-            if (!opts.serve && !resolveInside(join(s.dir, siteRoot), page)) {
-              raw[key][side] = { png: null, missing: 'the file is not in this version of the code' };
-              continue;
-            }
-            const url = `http://127.0.0.1:${server.port}/${page.replace(/^\/+/, '')}`;
-            const shotOptions = { ...view, full: !opts.selector, selector: opts.selector, waitMs: Number(opts.wait ?? 400) };
-            raw[key][side] = await browser.shoot(url, shotOptions);
-            // The new page is photographed twice: what differs between the two changes on every load.
-            if (side === 'after' && raw[key].after.png) raw[key].afterAgain = (await browser.shoot(url, shotOptions)).png;
+            const shot = async (side) => {
+              if (!resolveInside(join(wt.sides[side].dir, siteRoot), page)) return { png: null, missing: 'the file is not in this version of the code' };
+              return browser.shoot(`http://127.0.0.1:${servers[side].port}/${page.replace(/^\/+/, '')}`, shotOptions(view));
+            };
+            const before = await shot('before');
+            const after = await shot('after');
+            const afterAgain = after.png ? (await shot('after')).png : null;
+            entries.push(finish(page, viewName, view, before, after, afterAgain));
           }
         }
       } finally {
-        await server.close();
+        for (const s of Object.values(servers)) await s.close();
       }
     }
   } finally {
@@ -106,68 +216,31 @@ export async function shots(cwd, opts = {}) {
     cleaned = wt.close({ keep: opts.keep }).cleaned;
   }
 
-  // Compare, crop to the part that changed, and save the pictures.
-  const sections = [];
-  const files = [];
-  const save = (name, buf) => {
-    writeFileSync(join(outDir, name), buf);
-    files.push(name);
-    return `proof-pr-shot://${id}/${name}`;
-  };
-  for (const page of pages) {
-    for (const [viewName, view] of views) {
-      const { before, after } = raw[`${page}|${viewName}`];
-      for (const r of [before, after]) if (r.png) r.size = pngSize(r.png);
-      let diff = null;
-      if (before.png && after.png) {
-        try {
-          diff = comparePng(before.png, after.png, { afterAgain: raw[`${page}|${viewName}`].afterAgain });
-        } catch {}
-      }
-      // Long pages are cut to the changed part (or the top, if nothing changed), so the pictures stay readable.
-      const fullHeight = Math.max(before.size?.height ?? 0, after.size?.height ?? 0);
-      let top = 0;
-      let bottom = fullHeight - 1;
-      if (!opts.selector && !opts.noCrop && bottom + 1 > MAX_TALL) {
-        if (diff?.rows) {
-          top = Math.max(0, diff.rows.top - MARGIN);
-          bottom = Math.min(bottom, diff.rows.bottom + MARGIN, top + MAX_TALL - 1);
-        } else {
-          bottom = view.height - 1;
-        }
-      }
-      const cut = (buf) => (top === 0 && bottom + 1 >= pngSize(buf).height ? buf : cropRows(buf, top, bottom));
-      const base = `${slug(page)}${opts.selector ? '-part' : ''}-${viewName}`;
-      const cell = (r, side) => (r.png ? `![${side}](${save(`${base}-${side}.png`, cut(r.png))})` : `Not on this version (${r.missing})`);
-      const beforeCell = cell(before, 'before');
-      const afterCell = cell(after, 'after');
-      const wasCut = top > 0 || bottom + 1 < fullHeight;
-      const beforeLabel = `Before: ${baseLabel(baseRef, ch.baseSha, codeSpan)}`;
-      const afterLabel = `After: this PR at ${codeSpan(short(ch.headSha))}`;
-      const pictures = stacked
-        ? [beforeLabel, '', beforeCell, '', afterLabel, '', afterCell]
-        : [`| ${beforeLabel} | ${afterLabel} |`, '|---|---|', `| ${beforeCell} | ${afterCell} |`];
-      const lines = [
-        `**Page ${codeSpan(page)}, ${view.width} px wide${viewName === 'phone' ? ' (phone)' : ''}**` +
-          `${opts.selector ? `, only ${codeSpan(opts.selector)}` : ''}${wasCut ? `, cut to ${top}-${bottom} px from the top` : ''}`,
-        '',
-        ...pictures,
-        '',
-        `**What changed:** ${describe(diff, before, after)}`,
-      ];
-      if (diff && diff.changed > 0) {
-        lines.push(
-          '',
-          '<details><summary>Show where it changed (red boxes)</summary>',
-          '',
-          `![Difference](${save(`${base}-diff.png`, cut(diff.png))})`,
-          '',
-          '</details>',
-        );
-      }
-      sections.push(lines.join('\n'));
-    }
+  // A few pages: every one with its pictures. Many: a table of all of them, and pictures of the biggest changes.
+  let shown = entries;
+  const table = [];
+  if (many) {
+    const size = (e) => (e.diff ? e.diff.percent : 100);
+    const changed = entries.filter((e) => e.changed).sort((a, b) => size(b) - size(a));
+    shown = changed.slice(0, SHOW_CHANGED);
+    for (const e of changed.slice(SHOW_CHANGED)) for (const n of e.names.splice(0)) rmSync(join(outDir, n), { force: true });
+    const changedPages = new Set(changed.map((e) => e.page));
+    const order = [...new Set([...changed.map((e) => e.page), ...pages])];
+    const status = new Map(entries.map((e) => [`${e.page}|${e.viewName}`, shortStatus(e)]));
+    const cols = views.map(([n]) => (n === 'phone' ? 'Phone' : 'Desktop'));
+    table.push(
+      `**${pages.length} pages checked:** ${changedPages.size} look different, ${pages.length - changedPages.size} do not.`,
+      '',
+      `| Page | ${cols.join(' | ')} |`,
+      `|---|${cols.map(() => '---').join('|')}|`,
+      ...order.map((p) => `| ${codeSpan(p)} | ${views.map(([n]) => status.get(`${p}|${n}`)).join(' | ')} |`),
+      '',
+    );
+    if (shown.length) table.push(`Pictures of the ${shown.length === 1 ? 'one change' : `${shown.length} biggest changes`}:`);
+    if (changed.length > shown.length) table.push('', `${changed.length - shown.length} more changed page views are listed in the table without pictures.`);
   }
+  const sections = shown.map((e) => e.lines.join('\n'));
+  const files = shown.flatMap((e) => e.names);
 
   const facts = [];
   if (opts.serve) facts.push(`- Served with ${codeSpan(opts.serve)} on port ${Number(opts.port ?? 3000)}`);
@@ -176,7 +249,7 @@ export async function shots(cwd, opts = {}) {
   if (wt.linked.length) facts.push(`- Linked from the project folder (the same for both): ${wt.linked.map(codeSpan).join(', ')}`);
   facts.push('- Animations were turned off so both pictures are taken the same way, and the new page was photographed twice to spot parts that change on every load.');
 
-  const inner = [...facts, '', sections.join('\n\n')].join('\n');
+  const inner = [...facts, '', ...(table.length ? [table.join('\n'), ''] : []), sections.join('\n\n')].join('\n').trimEnd();
   const block = `<!-- proof-pr:shots id=${id} -->\n\n${inner}\n\n<!-- /proof-pr:shots -->`;
   const record = {
     id,
@@ -186,7 +259,7 @@ export async function shots(cwd, opts = {}) {
     headSha: ch.headSha,
     pages,
     files,
-    summary: sections.map((s) => /\*\*What changed:\*\* (.+)/.exec(s)?.[1]).filter(Boolean),
+    summary: entries.filter((e) => e.changed).slice(0, 20).map((e) => `${e.page} (${e.viewName}): ${e.text}`),
     block,
     blockHash: hashText(inner),
     createdAt: new Date().toISOString(),

@@ -422,6 +422,35 @@ test('setup-ci for GitHub: skill, settings and workflow; the AI step never gets 
   }
 });
 
+test('setup-ci turns screenshots on by itself for a project with web pages, and --no-shots turns them off', () => {
+  const r = makeRepo();
+  try {
+    r.g('remote', 'add', 'origin', 'https://github.com/acme/widgets.git');
+    r.write('site/index.html', '<!doctype html><h1>Hi</h1>\n');
+    r.commit('a page');
+    const wf = () => readFileSync(join(r.dir, '.github/workflows/proof-pr.yml'), 'utf8');
+    assert.equal(setupCi(r.dir, { env: {} }).config.shots, 'auto');
+    assert.match(wf(), /contents: write/, 'the workflow may save the pictures');
+    assert.equal(setupCi(r.dir, { env: {}, noShots: true }).config.shots, false);
+    assert.match(wf(), /contents: read/);
+    assert.equal(setupCi(r.dir, { env: {} }).config.shots, false, 'turned off stays off');
+  } finally {
+    r.cleanup();
+  }
+});
+
+test('automatic screenshots: a pull request that changes no page says so, and takes no pictures', async () => {
+  const r = makeRepo();
+  try {
+    r.write('.proof-pr.json', JSON.stringify({ test: 'node --test tests/math.test.mjs', shots: 'auto' }));
+    r.commit('settings');
+    const res = await refresh({ cwd: r.dir, base: 'main', api: fakeGitHub().api, env: event(r) });
+    assert.match(res.body, /### Screenshots\n\nNo web page changed in this pull request, so there are no screenshots\./);
+  } finally {
+    r.cleanup();
+  }
+});
+
 test('setup-ci warns when .gitignore would quietly leave proof-pr out of the commit', () => {
   const r = makeRepo();
   try {

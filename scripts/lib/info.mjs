@@ -136,6 +136,9 @@ export function formatInfo(i) {
     L.push('', `This PR changes how pages look (${i.pages.changed.slice(0, 5).join(', ')}${i.pages.changed.length > 5 ? ', ...' : ''}).`);
     if (i.pages.serve) {
       L.push(`  Screenshots: shots --serve "${i.pages.serve.command}" --port ${i.pages.serve.port} --page / --phone`);
+    } else if (i.pages.pages.length > 5) {
+      L.push(`  ${i.pages.pages.length} pages can look different (${i.pages.pages.slice(0, 3).join(', ')}, ...).`);
+      L.push(`  Screenshots: shots ${i.pages.pages.slice(0, 5).map((p) => `--page ${p}`).join(' ')}  (the pipeline photographs all of them)`);
     } else if (i.pages.pages.length) {
       L.push(`  Screenshots: shots ${i.pages.pages.map((p) => `--page ${p}`).join(' ')} --phone`);
     } else {

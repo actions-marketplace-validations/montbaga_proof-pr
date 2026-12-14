@@ -205,6 +205,35 @@ test('screenshots of the old and new page, with the change marked', { skip: !bro
   }
 });
 
+test('many pages: a table of every page, and pictures only of the pages that look different', { skip: !browser && 'no Chrome or Edge on this computer' }, async () => {
+  const r = makeRepo();
+  try {
+    r.g('checkout', '-q', 'main');
+    for (let i = 1; i <= 8; i++) {
+      const promo = i === 3 || i === 6 ? '<p class="promo" style="margin:20px">Sale</p>' : '';
+      r.write(`site/p${i}.html`, `<!doctype html><link rel="stylesheet" href="look.css"><body style="margin:0;font:20px sans-serif"><h1 style="margin:20px">Page ${i}</h1>${promo}</body>\n`);
+    }
+    r.write('site/look.css', '.promo { color: black }\n');
+    r.commit('site');
+    r.g('checkout', '-q', 'fix');
+    r.g('merge', '-q', '--no-edit', 'main');
+    r.write('site/look.css', '.promo { color: red; font-size: 40px }\n');
+    r.commit('a bigger promo');
+
+    const pages = Array.from({ length: 8 }, (_, i) => `p${i + 1}.html`);
+    const s = await shots(r.dir, { page: pages, root: 'site', base: 'main', env: {} });
+    assert.match(s.block, /\*\*8 pages checked:\*\* 2 look different, 6 do not\./);
+    assert.match(s.block, /\| `p3\.html` \| \d+ areas? changed \|/);
+    assert.match(s.block, /\| `p1\.html` \| no visible change \|/);
+    assert.ok(s.block.indexOf('`p3.html`') < s.block.indexOf('`p1.html`'), 'the changed pages come first');
+    assert.equal((s.block.match(/\*\*Page `/g) ?? []).length, 2, 'pictures only for the 2 pages that look different');
+    assert.equal(s.files.length, 6, 'before, after and the red boxes, for each of the 2');
+    for (const f of s.files) assert.ok(existsSync(f), f);
+  } finally {
+    r.cleanup();
+  }
+});
+
 test('a selector photographs just one part of the page', { skip: !browser && 'no Chrome or Edge on this computer' }, async () => {
   const r = makeRepo();
   try {

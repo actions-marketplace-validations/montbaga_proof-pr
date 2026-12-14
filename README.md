@@ -84,9 +84,9 @@ git pull
 
 **3 · Set up proof-pr**
 ```sh
-npx github:montbaga/proof-pr setup-ci --page index.html --phone
+npx github:montbaga/proof-pr setup-ci
 ```
-`--page` is a page to photograph on every pull request, as a path in your project (for example `site/index.html`). Leave it out for no screenshots. `--phone` adds a phone-size picture.
+Screenshots are automatic. On each pull request, proof-pr finds every page the change can make look different (pages it edits, and pages that load a changed CSS or JavaScript file) and photographs them before and after: 1 page or 100. No page affected, no screenshots.
 
 **4 · Commit and push**
 ```sh
@@ -206,6 +206,7 @@ node proof-pr/scripts/proof-pr.mjs install
 
 - **Two copies of your code:** the old code and the pull request side by side in a temporary folder. The pull request's own test files are copied into the old code, so the new test runs against the old code. That is what makes it proof.
 - **Only the tests that matter:** `"test": "auto"` runs just the tests linked to the change, so even a 52-file pull request is checked in about a minute.
+- **Every affected page, found by itself:** pages the change edits, and every page that loads a changed CSS or JavaScript file. With many pages, the comment lists all of them in a table and shows pictures of the 10 biggest changes.
 - **Fair pictures:** animations are turned off, the new page is photographed twice to ignore parts that change on every load (like live timings), and content that only moved down is not boxed.
 - **Rules beat opinions:** when the rules find something hard to undo, the note says so, whatever the AI wrote.
 
@@ -389,7 +390,7 @@ Everything is optional. `setup-ci` writes a good start.
 {
   "test": "auto",
   "link": ["node_modules"],
-  "shots": [{ "page": "index.html", "root": "site", "phone": true }],
+  "shots": "auto",
   "ai": { "quality": "best", "auto": "once" }
 }
 ```
@@ -399,7 +400,7 @@ Everything is optional. `setup-ci` writes a good start.
 | `test` | `"auto"`, `"npm test"` | The proof. `"auto"` runs only the tests linked to the change. |
 | `setup` | `"npm ci"` | Runs in both copies of the code before the tests. |
 | `link` | `["node_modules"]` | Folders reused in both copies, instead of installing twice. |
-| `shots` | `[{ "page": "index.html", "root": "site" }]` | Pages to photograph. Also `phone`, `width`, `selector`, and `serve` with `port` for apps with their own server. |
+| `shots` | `"auto"` | `"auto"` (set by `setup-ci` when the project has web pages): each pull request photographs the pages it can make look different, up to 100, phone size too for up to 10. `false`: no screenshots. Or a list of pages, like `[{ "page": "index.html", "root": "site", "phone": true }]`, with `serve` and `port` for apps with their own server. |
 | `ai` | `{ "quality": "best" }` | `service`, `model`, `url`, `quality` (`fast` or `best`), `auto` (`once`, `every-push`, `off`). |
 | `oneWay` | `[{ "path": "billing/**", "why": "moves real money" }]` | Your own hard-to-undo rules, on top of the built-in ones. |
 | `wide` | `[{ "path": "shared/**", "why": "used by every app" }]` | Files whose changes reach many places. |
@@ -429,7 +430,7 @@ The token stays in memory and goes only to that platform. If the project is publ
 - **GitLab cannot post the comment.** Check that `PROOF_PR_GITLAB_TOKEN` exists, has the `api` scope, and is not protected.
 - **Azure DevOps runs, but no comment appears.** Give the project's Build Service the permission **Contribute to pull requests**.
 - **No test is linked to the change.** Set `"test"` in `.proof-pr.json` to your test command, for example `"npm test"`.
-- **No screenshots.** Add a `shots` list to `.proof-pr.json`, run `proof-pr setup-ci` again, and make sure Chrome or Edge is installed.
+- **No screenshots.** The comment's Screenshots part says why: no page changed, or the app runs on its own server (then set `serve` and `port`, as it shows). No Screenshots part at all? Set `"shots": "auto"` in `.proof-pr.json` and run `proof-pr setup-ci` again.
 - **Run proof-pr's own tests:** `npm test`. Screenshot tests are skipped without Chrome or Edge.
 
 </details>

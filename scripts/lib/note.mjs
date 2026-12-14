@@ -7,6 +7,7 @@ import { loadConfig } from './config.mjs';
 import { gatherInfo } from './info.mjs';
 import { prove, latestRecord } from './prove.mjs';
 import { shots } from './shots.mjs';
+import { shotPlan } from './suggest.mjs';
 import { findBrowser } from './browser.mjs';
 import { checkNote } from './check.mjs';
 import { aiSettings, complete, resolveModel } from './llm.mjs';
@@ -139,6 +140,7 @@ export async function writeNote(cwd, { base, test, noShots = false, reuseOnly = 
   const info = gatherInfo(root, { base });
   if (info.baseSha === info.headSha) throw new Error(`Nothing to explain: this branch has nothing that ${shownBase(info.baseRef)} does not have.`);
   const ids = { baseSha: info.baseSha, headSha: info.headSha };
+  const ch = changeSet(root, info.baseRef);
 
   // 1. The proof: reuse a run for exactly this code, or run the test now.
   let proof = latestRecord(root, 'proof', ids);
@@ -153,10 +155,9 @@ export async function writeNote(cwd, { base, test, noShots = false, reuseOnly = 
 
   // 2. Screenshots: reuse, or take them when pages change and a browser is here.
   let shot = latestRecord(root, 'shots', ids);
-  const pageWish = [].concat(cfg.shots ?? []);
   if (!shot && !reuseOnly && !noShots && findBrowser()) {
-    const wishes = pageWish.length ? pageWish : info.pages?.pages.length && !info.pages.serve ? [{ page: info.pages.pages, phone: true }] : [];
-    for (const w of wishes) {
+    // With no setting, the same as "auto": only the pages this change touches.
+    for (const w of shotPlan(cfg.shots ?? 'auto', root, ch).list) {
       try {
         log(`Taking screenshots of ${[].concat(w.page).join(', ')}`);
         shot = (await shots(root, { ...w, base, link: w.link ?? cfg.link ?? [], setup: w.setup ?? cfg.setup })).record;
@@ -168,7 +169,6 @@ export async function writeNote(cwd, { base, test, noShots = false, reuseOnly = 
 
   // 3. Ask the model for the explanation only. Big changes are cut to fit: the files that matter most in full,
   //    the rest by name. If the service still fails, try once more with a smaller part of the change.
-  const ch = changeSet(root, info.baseRef);
   const links = relatedLinks(info.commits, info.branch ?? '');
   const files = info.files.map((f) => `  ${f.status} ${f.path} (+${f.added} -${f.removed})${f.test ? ' [test]' : ''}`);
   const facts = [

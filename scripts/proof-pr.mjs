@@ -51,9 +51,10 @@ Run these inside your project folder:
 
   setup-ci [--platform github|gitlab|azure] [--test "<command>"] [--ai-quality fast|best]
         [--ai-model <name>] [--ai-service <name>] [--ai-url <address>] [--ai-provider anthropic|openai]
-        [--page <file>]... [--phone] [--variable-group <name>] [--force]
+        [--page <file>]... [--phone] [--no-shots] [--variable-group <name>] [--force]
         Puts proof-pr into the project for the whole team: the skill, settings, and the pipeline.
-        --page: a page to photograph on every pull request (screenshots); --phone: also at phone width.
+        Screenshots are automatic for projects with web pages: each pull request photographs the pages it
+        can make look different. --page picks pages by hand (--phone: also phone size); --no-shots: none.
         --variable-group (Azure DevOps): the AI key comes from that variable group in Pipelines, Library.
         Writes files only; you commit them.
 
@@ -358,17 +359,20 @@ async function main() {
       variableGroup: args.variableGroup,
       pages: args.page,
       phone: args.phone,
+      noShots: args.noShots,
     });
     const name = { github: 'GitHub', gitlab: 'GitLab', azure: 'Azure DevOps' }[r.kind];
     const L = [`Set up for ${name}. Wrote these files (nothing was committed or pushed):`];
     L.push(...r.written.map((w) => `  ${w}`));
     const testText = r.config.test === 'auto' ? 'auto (only the tests linked to each change)' : (r.config.test ?? '(none yet)');
     L.push('', `Test command the pipeline will run: ${testText}`);
-    const shotsList = [].concat(r.config.shots ?? []);
+    const shotsSetting = r.config.shots;
     L.push(
-      shotsList.length
-        ? `Screenshots of: ${shotsList.map((s) => `${s.page}${s.phone ? ' (also phone)' : ''}`).join(', ')}`
-        : 'Screenshots: off (add --page <file> to photograph a page, for example --page index.html)',
+      shotsSetting === 'auto'
+        ? 'Screenshots: automatic. Each pull request photographs the pages it can make look different.'
+        : shotsSetting && [].concat(shotsSetting).length
+          ? `Screenshots of: ${[].concat(shotsSetting).map((s) => `${[].concat(s.page).join(', ')}${s.phone ? ' (also phone)' : ''}`).join(', ')}`
+          : 'Screenshots: off (no web pages found, or --no-shots).',
     );
     for (const w of r.warnings) L.push(`Warning: ${w}`);
     L.push('', 'Next:', ...r.next.map((n, i) => `  ${i + 1}. ${n}`));

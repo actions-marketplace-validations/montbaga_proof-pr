@@ -3,7 +3,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { repoRoot, listFiles, gitOk } from './git.mjs';
 import { CONFIG_FILE } from './config.mjs';
-import { detectRunner } from './suggest.mjs';
+import { detectRunner, hasWebPages } from './suggest.mjs';
 import { detect } from './scm.mjs';
 import { aiAuto } from './plan.mjs';
 
@@ -261,7 +261,7 @@ function guard(file, force) {
  */
 export function setupCi(
   cwd,
-  { test, force = false, platform, aiQuality, aiService, aiProvider, aiModel, aiUrl, variableGroup, pages = [], phone = false, env = process.env } = {},
+  { test, force = false, platform, aiQuality, aiService, aiProvider, aiModel, aiUrl, variableGroup, pages = [], phone = false, noShots = false, env = process.env } = {},
 ) {
   const root = repoRoot(cwd);
   const kind = platform ?? detect(root, env)?.kind;
@@ -308,8 +308,11 @@ export function setupCi(
     node = Boolean(Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).length);
   } catch {}
   if (test) cfg.test = test;
-  // --page: the pages to photograph on every pull request (screenshots), --phone: also at phone width.
-  if (pages.length) cfg.shots = pages.map((page) => ({ page, ...(phone ? { phone: true } : {}) }));
+  // Screenshots: a project with web pages gets "auto" (each pull request photographs the pages it can make look
+  // different). --page picks pages by hand (--phone: also at phone width), --no-shots turns them off.
+  if (noShots) cfg.shots = false;
+  else if (pages.length) cfg.shots = pages.map((page) => ({ page, ...(phone ? { phone: true } : {}) }));
+  else if (cfg.shots === undefined && hasWebPages(root)) cfg.shots = 'auto';
   if (!cfg.test) {
     const runner = detectRunner(root, listFiles(root, 'HEAD'));
     // "auto": each pull request runs only the tests linked to its change, not the whole suite twice.
@@ -338,7 +341,7 @@ export function setupCi(
   written.push(CONFIG_FILE);
 
   // 3. The pipeline.
-  const shots = Boolean([].concat(cfg.shots ?? []).length);
+  const shots = cfg.shots === 'auto' || (Boolean(cfg.shots) && Boolean([].concat(cfg.shots).length));
   const contents =
     kind === 'github'
       ? [githubWorkflow({ node, shots })]

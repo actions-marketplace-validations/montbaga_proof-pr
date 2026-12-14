@@ -11,6 +11,7 @@ import { MARKER } from './github.mjs';
 import { detect, connect, upsert, ciDefaults, defaultNotePath } from './scm.mjs';
 import { publishPictures } from './post.mjs';
 import { aiAuto, askText, decidePlan, savePlan } from './plan.mjs';
+import { shotPlan } from './suggest.mjs';
 
 // One comment per pull request, kept up to date by the pipeline:
 //
@@ -123,13 +124,23 @@ export async function refresh({ cwd, pr, base, api, env = process.env, post = tr
     const hint = info.tests?.whole ? ` for example \`"test": "${info.tests.whole}"\`` : '';
     sections.push(['Proof', `No test command is set. Add "test" to \`${CONFIG_FILE}\`${hint}.`]);
   }
-  for (const s of [].concat(cfg.shots ?? [])) {
+  const shotsPlan = shotPlan(cfg.shots ?? [], root, ch);
+  for (const s of shotsPlan.list) {
     try {
       const r = await shots(root, { ...s, base: baseRef, setup: s.setup ?? cfg.setup, link: s.link ?? cfg.link ?? [] });
-      sections.push(['Screenshots', r.block]);
+      const more = shotsPlan.more ? `\n\n${shotsPlan.more} more changed page${shotsPlan.more === 1 ? ' was' : 's were'} not photographed.` : '';
+      sections.push(['Screenshots', `${r.block}${more}`]);
     } catch (e) {
       sections.push(['Screenshots', `Could not take screenshots: ${e.message}`]);
     }
+  }
+  if (shotsPlan.noPage) sections.push(['Screenshots', 'No web page changed in this pull request, so there are no screenshots.']);
+  if (shotsPlan.serve) {
+    const { command, port } = shotsPlan.serve;
+    sections.push([
+      'Screenshots',
+      `This app runs on its own server, so pages cannot be found by themselves. To photograph it, set \`"shots": [{ "serve": "${command}", "port": ${port}, "page": "/" }]\` in \`${CONFIG_FILE}\`.`,
+    ]);
   }
   sections.push(['Risk', info.riskBlock]);
 
