@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encodePng, decodePng, comparePng, cropRows } from '../scripts/lib/png.mjs';
 import { resolveInside } from '../scripts/lib/serve.mjs';
-import { findBrowser } from '../scripts/lib/browser.mjs';
+import { findBrowser, launchBrowser } from '../scripts/lib/browser.mjs';
 import { shots } from '../scripts/lib/shots.mjs';
 import { checkNote } from '../scripts/lib/check.mjs';
 import { renderNote } from '../scripts/lib/preview.mjs';
@@ -161,6 +161,13 @@ test('the preview page shows tables, pictures and folded parts, and escapes ever
 });
 
 const browser = findBrowser();
+
+test('a browser that fails to start is stopped and reported, so nothing is left running', async () => {
+  // Node is not a browser: it exits at once on the browser options.
+  const started = Date.now();
+  await assert.rejects(launchBrowser(process.execPath), /The browser closed right after starting/);
+  assert.ok(Date.now() - started < 15000);
+});
 
 test('screenshots of the old and new page, with the change marked', { skip: !browser && 'no Chrome or Edge on this computer' }, async () => {
   const r = makeRepo();

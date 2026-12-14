@@ -111,23 +111,37 @@ export async function launchBrowser(path = findBrowser()) {
   // Newer Linux runners block Chrome's sandbox; CI machines are throwaway, so it is safe to turn off there.
   if (process.platform === 'linux' && process.env.CI) args.unshift('--no-sandbox');
   const child = spawn(path, args, { stdio: 'ignore', windowsHide: true });
+  // If starting fails half-way, the browser is stopped and its folder removed, so nothing is left running.
+  const giveUp = (message) => {
+    if (child.exitCode === null) child.kill();
+    try {
+      rmSync(profile, { recursive: true, force: true });
+    } catch {}
+    return new Error(message);
+  };
   const portFile = join(profile, 'DevToolsActivePort');
   const deadline = Date.now() + 30000;
   let lines = [];
   while (lines.length < 2) {
-    if (child.exitCode !== null) throw new Error('The browser closed right after starting.');
-    if (Date.now() > deadline) {
-      child.kill();
-      throw new Error('The browser did not start within 30 s.');
-    }
+    if (child.exitCode !== null) throw giveUp('The browser closed right after starting.');
+    if (Date.now() > deadline) throw giveUp('The browser did not start within 30 s.');
     await sleep(100);
-    if (existsSync(portFile)) lines = readFileSync(portFile, 'utf8').split('\n').filter(Boolean);
+    try {
+      if (existsSync(portFile)) lines = readFileSync(portFile, 'utf8').split('\n').filter(Boolean);
+    } catch (e) {
+      // On Windows the file can still be locked while the browser writes it: try again in a moment.
+      if (!['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) throw giveUp(`Could not read the browser's address: ${e.message}`);
+    }
   }
   const ws = new WebSocket(`ws://127.0.0.1:${lines[0]}${lines[1]}`);
-  await new Promise((resolve, reject) => {
-    ws.addEventListener('open', resolve, { once: true });
-    ws.addEventListener('error', () => reject(new Error('Could not connect to the browser.')), { once: true });
-  });
+  try {
+    await new Promise((resolve, reject) => {
+      ws.addEventListener('open', resolve, { once: true });
+      ws.addEventListener('error', () => reject(new Error('Could not connect to the browser.')), { once: true });
+    });
+  } catch (e) {
+    throw giveUp(e.message);
+  }
   const cdp = new Cdp(ws);
 
   return {
