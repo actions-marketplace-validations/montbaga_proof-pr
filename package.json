@@ -1,0 +1,37 @@
+{
+  "name": "proof-pr",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pull request notes with real proof: tests on the old and new code, before and after screenshots, risk by rules, and an optional AI explanation. GitHub, GitLab and Azure DevOps.",
+  "license": "Apache-2.0",
+  "author": "Monty Bagati <bagati.monty@gmail.com>",
+  "homepage": "https://github.com/montbaga/proof-pr#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/montbaga/proof-pr.git"
+  },
+  "bugs": {
+    "url": "https://github.com/montbaga/proof-pr/issues"
+  },
+  "keywords": [
+    "pull-request",
+    "code-review",
+    "claude-code",
+    "skill",
+    "github",
+    "gitlab",
+    "azure-devops",
+    "screenshots",
+    "ci"
+  ],
+  "type": "module",
+  "bin": {
+    "proof-pr": "scripts/proof-pr.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\""
+  }
+}

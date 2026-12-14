@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 270" width="1280" height="270" role="img" aria-label="How proof-pr works: pull request, tests, screenshots, risk rules, optional AI note, one comment">
+  <rect width="1280" height="270" rx="18" fill="#0f181c"/>
+  <g font-family="'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="32" y="40" font-family="ui-monospace, Consolas, monospace" font-size="14" letter-spacing="2" fill="#3dd98f">HOW IT WORKS</text>
+  <g>
+    <rect x="32" y="62" width="176" height="136" rx="12" fill="#17272e" stroke="#2b3f47"/>
+    <text x="50" y="92" font-family="ui-monospace, Consolas, monospace" font-size="13" fill="#3dd98f">STEP 1</text>
+    <text x="50" y="124" font-size="19" font-weight="700" fill="#ece6da">Pull request</text>
+    <text x="50" y="152" font-size="13" fill="rgba(236,230,218,0.62)">opened, pushed or</text>
+    <text x="50" y="171" font-size="13" fill="rgba(236,230,218,0.62)">marked ready</text>
+  </g><path d="M214 130h18" stroke="#4a5f68" stroke-width="2"/><path d="M232 125l6 5-6 5" fill="none" stroke="#4a5f68" stroke-width="2" stroke-linejoin="round"/>
+  <g>
+    <rect x="240" y="62" width="176" height="136" rx="12" fill="#17272e" stroke="#2b3f47"/>
+    <text x="258" y="92" font-family="ui-monospace, Consolas, monospace" font-size="13" fill="#3dd98f">STEP 2</text>
+    <text x="258" y="124" font-size="19" font-weight="700" fill="#ece6da">Tests</text>
+    <text x="258" y="152" font-size="13" fill="rgba(236,230,218,0.62)">run on the old code</text>
+    <text x="258" y="171" font-size="13" fill="rgba(236,230,218,0.62)">and on the new code</text>
+  </g><path d="M422 130h18" stroke="#4a5f68" stroke-width="2"/><path d="M440 125l6 5-6 5" fill="none" stroke="#4a5f68" stroke-width="2" stroke-linejoin="round"/>
+  <g>
+    <rect x="448" y="62" width="176" height="136" rx="12" fill="#17272e" stroke="#2b3f47"/>
+    <text x="466" y="92" font-family="ui-monospace, Consolas, monospace" font-size="13" fill="#3dd98f">STEP 3</text>
+    <text x="466" y="124" font-size="19" font-weight="700" fill="#ece6da">Screenshots</text>
+    <text x="466" y="152" font-size="13" fill="rgba(236,230,218,0.62)">before and after,</text>
+    <text x="466" y="171" font-size="13" fill="rgba(236,230,218,0.62)">changes boxed in red</text>
+  </g><path d="M630 130h18" stroke="#4a5f68" stroke-width="2"/><path d="M648 125l6 5-6 5" fill="none" stroke="#4a5f68" stroke-width="2" stroke-linejoin="round"/>
+  <g>
+    <rect x="656" y="62" width="176" height="136" rx="12" fill="#17272e" stroke="#2b3f47"/>
+    <text x="674" y="92" font-family="ui-monospace, Consolas, monospace" font-size="13" fill="#3dd98f">STEP 4</text>
+    <text x="674" y="124" font-size="19" font-weight="700" fill="#ece6da">Risk rules</text>
+    <text x="674" y="152" font-size="13" fill="rgba(236,230,218,0.62)">flag what is</text>
+    <text x="674" y="171" font-size="13" fill="rgba(236,230,218,0.62)">hard to undo</text>
+  </g><path d="M838 130h18" stroke="#4a5f68" stroke-width="2"/><path d="M856 125l6 5-6 5" fill="none" stroke="#4a5f68" stroke-width="2" stroke-linejoin="round"/>
+  <g>
+    <rect x="864" y="62" width="176" height="136" rx="12" fill="#17272e" stroke="#ffc857" stroke-dasharray="6 5"/>
+    <text x="882" y="92" font-family="ui-monospace, Consolas, monospace" font-size="13" fill="#ffc857">STEP 5 · OPTIONAL</text>
+    <text x="882" y="124" font-size="19" font-weight="700" fill="#ece6da">AI note</text>
+    <text x="882" y="152" font-size="13" fill="rgba(236,230,218,0.62)">optional, written once,</text>
+    <text x="882" y="171" font-size="13" fill="rgba(236,230,218,0.62)">explains the change</text>
+  </g><path d="M1046 130h18" stroke="#4a5f68" stroke-width="2"/><path d="M1064 125l6 5-6 5" fill="none" stroke="#4a5f68" stroke-width="2" stroke-linejoin="round"/>
+  <g>
+    <rect x="1072" y="62" width="176" height="136" rx="12" fill="#17272e" stroke="#2b3f47"/>
+    <text x="1090" y="92" font-family="ui-monospace, Consolas, monospace" font-size="13" fill="#3dd98f">STEP 6</text>
+    <text x="1090" y="124" font-size="19" font-weight="700" fill="#ece6da">One comment</text>
+    <text x="1090" y="152" font-size="13" fill="rgba(236,230,218,0.62)">on the pull request,</text>
+    <text x="1090" y="171" font-size="13" fill="rgba(236,230,218,0.62)">updated on every push</text>
+  </g>
+    <text x="640" y="238" text-anchor="middle" font-size="14" fill="rgba(236,230,218,0.62)">Steps 1 to 4 and 6 need no AI and no key. The AI step never runs the pull request's code.</text>
+  </g>
+</svg>

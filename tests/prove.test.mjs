@@ -1,0 +1,151 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { prove, failingTests } from '../scripts/lib/prove.mjs';
+import { makeRepo } from './helpers.mjs';
+
+test('the new test fails on the old code and passes on the new code: FIXED', () => {
+  const r = makeRepo();
+  try {
+    const p = prove(r.dir, { test: 'node --test tests/math.test.mjs', base: 'main' });
+    assert.equal(p.verdict, 'fixed');
+    assert.equal(p.weak, false);
+    assert.deepEqual(p.brought, ['tests/math.test.mjs']);
+    assert.match(p.block, /\| Before \| `main` at `[0-9a-f]{7}` \| ❌ Failed \(exit 1/);
+    assert.match(p.block, /\| After \| this PR at `[0-9a-f]{7}` \| ✅ Passed/);
+    assert.match(p.block, /- Failing on the old code \(1\): `adds`/);
+    assert.doesNotMatch(p.block, /Failing with this PR/);
+    assert.match(p.block, /^<!-- proof-pr:proof id=[0-9a-f]{12} -->/);
+    assert.match(p.block, /<!-- \/proof-pr:proof -->$/);
+    // Temporary folders never show up in the note.
+    assert.doesNotMatch(p.block, /proof-pr-[A-Za-z0-9]{6}/);
+    // Everything is cleaned up.
+    assert.equal(p.cleaned, true);
+    assert.equal(existsSync(p.tmp), false);
+    assert.equal(r.g('worktree', 'list').trim().split('\n').length, 1);
+    // The run is recorded, so check can tell a real proof from a typed one.
+    const rec = JSON.parse(readFileSync(join(r.dir, '.git', 'proof-pr', 'proofs', `${p.id}.json`), 'utf8'));
+    assert.equal(rec.verdict, 'fixed');
+  } finally {
+    r.cleanup();
+  }
+});
+
+test('a test that passes on both sides is STILL PASSES, not proof', () => {
+  const r = makeRepo();
+  try {
+    const p = prove(r.dir, { test: 'node --test tests/basic.test.mjs', base: 'main', noBringTests: true });
+    assert.equal(p.verdict, 'still-passes');
+    assert.match(p.meaning, /does not prove/);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test('a PR that breaks a passing test is BROKEN', () => {
+  const r = makeRepo();
+  try {
+    r.write('tests/basic.test.mjs', "import test from 'node:test';\nimport assert from 'node:assert';\n\ntest('now false', () => assert.ok(false));\n");
+    r.commit('break it');
+    const p = prove(r.dir, { test: 'node --test tests/basic.test.mjs', base: 'main', noBringTests: true });
+    assert.equal(p.verdict, 'broken');
+  } finally {
+    r.cleanup();
+  }
+});
+
+test('failing only because a new file is missing is marked as weaker proof', () => {
+  const r = makeRepo();
+  try {
+    r.write('feature.mjs', 'export const answer = () => 42;\n');
+    r.write(
+      'tests/feature.test.mjs',
+      "import test from 'node:test';\nimport assert from 'node:assert';\nimport { answer } from '../feature.mjs';\n\ntest('answers', () => assert.equal(answer(), 42));\n",
+    );
+    r.commit('add feature');
+    const p = prove(r.dir, { test: 'node --test tests/feature.test.mjs', base: 'main' });
+    assert.equal(p.verdict, 'fixed');
+    assert.equal(p.weak, true);
+    assert.match(p.block, /weaker proof/);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test('--link reuses a folder without ever deleting the real one, and secrets in output are hidden', () => {
+  const r = makeRepo();
+  try {
+    r.write('.gitignore', 'deps/\n');
+    r.write(
+      'uses-deps.mjs',
+      "import { readFileSync } from 'node:fs';\nconsole.log(readFileSync('deps/info.txt', 'utf8'));\nconsole.log('token ghp_' + 'a'.repeat(36));\n",
+    );
+    r.commit('use deps');
+    r.write('deps/info.txt', 'hello from deps');
+    const p = prove(r.dir, { test: 'node uses-deps.mjs', base: 'main', link: ['deps'], noBringTests: true });
+    assert.deepEqual(p.linked, ['deps']);
+    assert.match(p.block, /hello from deps/);
+    assert.match(p.block, /token \[hidden\]/);
+    assert.doesNotMatch(p.block, /ghp_a{10}/);
+    assert.equal(readFileSync(join(r.dir, 'deps', 'info.txt'), 'utf8'), 'hello from deps');
+    assert.equal(existsSync(p.tmp), false);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test('failing test names are found in the output of common test tools', () => {
+  const out = [
+    'not ok 3 - the hero says hello',
+    '  not ok 1 - nested case # TODO later',
+    '✖ adds two numbers (1.2ms)',
+    '✖ failing tests:',
+    '✖ adds two numbers (1.2ms)',
+    '  ✕ renders the card (12 ms)',
+    'FAILED tests/test_api.py::test_login - AssertionError',
+    '--- FAIL: TestStore (0.00s)',
+    'ok 4 - this one passed',
+  ].join('\n');
+  assert.deepEqual(failingTests(out), [
+    'the hero says hello',
+    'nested case',
+    'adds two numbers',
+    'renders the card',
+    'tests/test_api.py::test_login',
+    'TestStore',
+  ]);
+});
+
+test('"auto" runs only the tests linked to the change, not the whole suite', () => {
+  const r = makeRepo();
+  try {
+    r.g('checkout', '-q', 'main');
+    r.write('package.json', JSON.stringify({ scripts: { test: 'node --test "tests/*.test.mjs"' } }));
+    r.write('tests/unrelated.test.mjs', "import test from 'node:test';\ntest('never run here', () => { throw new Error('the whole suite ran'); });\n");
+    r.commit('settings and an unrelated test');
+    r.g('checkout', '-q', 'fix');
+    r.g('merge', '-q', '--no-edit', 'main');
+    const p = prove(r.dir, { test: 'auto', base: 'main' });
+    assert.equal(p.record.command, 'node --test tests/math.test.mjs');
+    assert.equal(p.verdict, 'fixed');
+    assert.match(p.block, /picked by proof-pr: only the tests linked to this change/);
+
+    r.g('checkout', '-q', '-b', 'docs-only', 'main');
+    r.write('NOTES.txt', 'just words\n');
+    r.commit('docs');
+    assert.throws(() => prove(r.dir, { test: 'auto', base: 'main' }), /No test is linked to this change/);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test('refuses when there is nothing to prove', () => {
+  const r = makeRepo();
+  try {
+    r.g('checkout', '-q', 'main');
+    assert.throws(() => prove(r.dir, { test: 'node -v', base: 'main' }), /Nothing to prove/);
+  } finally {
+    r.cleanup();
+  }
+});
