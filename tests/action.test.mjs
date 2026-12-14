@@ -408,6 +408,13 @@ test('setup-ci for GitHub: skill, settings and workflow; the AI step never gets 
     assert.deepEqual(cfg, { test: 'auto', link: ['node_modules'], ignore: ['.claude/skills/proof-pr/**'] });
     setupCi(r.dir, { env: {} }); // running again is fine
 
+    // --page turns on screenshots in one command (no hand-editing), and lets the workflow save the pictures.
+    const withShots = setupCi(r.dir, { env: {}, pages: ['site/index.html'], phone: true });
+    assert.deepEqual(withShots.config.shots, [{ page: 'site/index.html', phone: true }]);
+    assert.match(readFileSync(join(r.dir, '.github/workflows/proof-pr.yml'), 'utf8'), /contents: write/);
+    setupCi(r.dir, { env: {} });
+    assert.deepEqual(JSON.parse(readFileSync(join(r.dir, '.proof-pr.json'), 'utf8')).shots, [{ page: 'site/index.html', phone: true }], 'kept on a later run');
+
     r.write('.github/workflows/proof-pr.yml', 'name: someone else\n');
     assert.throws(() => setupCi(r.dir, { env: {} }), /was not made by proof-pr/);
   } finally {

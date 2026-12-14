@@ -9,6 +9,7 @@
 <br><br>
 
 [**See It in Action**](#see-it-in-action) &nbsp;·&nbsp;
+[**Quick Start**](#quick-start-github) &nbsp;·&nbsp;
 [**Install**](#install--uninstall) &nbsp;·&nbsp;
 [**Under the Hood**](#under-the-hood) &nbsp;·&nbsp;
 [**With AI or Without**](#with-ai-or-without) &nbsp;·&nbsp;
@@ -61,6 +62,51 @@
 </td>
 </tr>
 </table>
+
+---
+
+## Quick start: GitHub
+
+Every push to a pull request gets checked, with an AI note. About 5 minutes. The commands are the same in PowerShell, Terminal and Git Bash.
+
+**1 · Add `/proof-pr` to Claude Code** (optional)
+```sh
+npx github:montbaga/proof-pr install
+```
+Close and reopen Claude Code.
+
+**2 · Open your project, on `main`**
+```sh
+cd path/to/your/project
+git checkout main
+git pull
+```
+
+**3 · Set up proof-pr**
+```sh
+npx github:montbaga/proof-pr setup-ci --page index.html --phone
+```
+`--page` is a page to photograph on every pull request, as a path in your project (for example `site/index.html`). Leave it out for no screenshots. `--phone` adds a phone-size picture.
+
+**4 · Commit and push**
+```sh
+git add .github/workflows/proof-pr.yml .proof-pr.json
+git add -f .claude/skills/proof-pr
+git commit -m "Add proof-pr"
+git push
+```
+
+**5 · Add your AI key** (skip it for no AI)
+
+On GitHub: **Settings → Secrets and variables → Actions → New repository secret**. Name: `PROOF_PR_AI_KEY`. Secret: your key from any AI service. Click **Add secret**.
+
+**6 · Open a pull request**
+
+Push a branch and open a pull request into `main`. In 2 to 5 minutes one comment appears: the AI note on top, the checks below. Every new push updates it. Comment `/proof-pr` for a new AI note.
+
+> Pull requests opened before step 4 do not have proof-pr on their branch yet: click **Update branch** on them first.
+
+GitLab or Azure DevOps? See [For your team](#for-your-team).
 
 ---
 
@@ -265,9 +311,10 @@ From then on, every pull request gets one comment by itself, updated on every pu
 <details>
 <summary><b>Step by step: GitHub</b></summary>
 
-1. Run `proof-pr setup-ci`, then commit and push `.github/workflows/proof-pr.yml`, `.proof-pr.json` and `.claude/skills/proof-pr/`.
-2. Optional: add the secret `PROOF_PR_AI_KEY` under **Settings → Secrets and variables → Actions**.
-3. The `/proof-pr` comment works once the workflow file is on your main branch.
+Follow the [Quick start](#quick-start-github). Good to know:
+
+- The `/proof-pr` comment works once the workflow file is on your main branch.
+- If no comment appears, open the **Actions** tab for the `proof-pr` run, and check **Settings → Actions → General → Workflow permissions**.
 
 </details>
 

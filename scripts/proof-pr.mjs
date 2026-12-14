@@ -51,8 +51,9 @@ Run these inside your project folder:
 
   setup-ci [--platform github|gitlab|azure] [--test "<command>"] [--ai-quality fast|best]
         [--ai-model <name>] [--ai-service <name>] [--ai-url <address>] [--ai-provider anthropic|openai]
-        [--variable-group <name>] [--force]
+        [--page <file>]... [--phone] [--variable-group <name>] [--force]
         Puts proof-pr into the project for the whole team: the skill, settings, and the pipeline.
+        --page: a page to photograph on every pull request (screenshots); --phone: also at phone width.
         --variable-group (Azure DevOps): the AI key comes from that variable group in Pipelines, Library.
         Writes files only; you commit them.
 
@@ -355,12 +356,20 @@ async function main() {
       aiModel: args.aiModel,
       aiUrl: args.aiUrl,
       variableGroup: args.variableGroup,
+      pages: args.page,
+      phone: args.phone,
     });
     const name = { github: 'GitHub', gitlab: 'GitLab', azure: 'Azure DevOps' }[r.kind];
     const L = [`Set up for ${name}. Wrote these files (nothing was committed or pushed):`];
     L.push(...r.written.map((w) => `  ${w}`));
     const testText = r.config.test === 'auto' ? 'auto (only the tests linked to each change)' : (r.config.test ?? '(none yet)');
     L.push('', `Test command the pipeline will run: ${testText}`);
+    const shotsList = [].concat(r.config.shots ?? []);
+    L.push(
+      shotsList.length
+        ? `Screenshots of: ${shotsList.map((s) => `${s.page}${s.phone ? ' (also phone)' : ''}`).join(', ')}`
+        : 'Screenshots: off (add --page <file> to photograph a page, for example --page index.html)',
+    );
     for (const w of r.warnings) L.push(`Warning: ${w}`);
     L.push('', 'Next:', ...r.next.map((n, i) => `  ${i + 1}. ${n}`));
     console.log(L.join('\n'));

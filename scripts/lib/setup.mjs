@@ -261,7 +261,7 @@ function guard(file, force) {
  */
 export function setupCi(
   cwd,
-  { test, force = false, platform, aiQuality, aiService, aiProvider, aiModel, aiUrl, variableGroup, env = process.env } = {},
+  { test, force = false, platform, aiQuality, aiService, aiProvider, aiModel, aiUrl, variableGroup, pages = [], phone = false, env = process.env } = {},
 ) {
   const root = repoRoot(cwd);
   const kind = platform ?? detect(root, env)?.kind;
@@ -308,6 +308,8 @@ export function setupCi(
     node = Boolean(Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).length);
   } catch {}
   if (test) cfg.test = test;
+  // --page: the pages to photograph on every pull request (screenshots), --phone: also at phone width.
+  if (pages.length) cfg.shots = pages.map((page) => ({ page, ...(phone ? { phone: true } : {}) }));
   if (!cfg.test) {
     const runner = detectRunner(root, listFiles(root, 'HEAD'));
     // "auto": each pull request runs only the tests linked to its change, not the whole suite twice.
