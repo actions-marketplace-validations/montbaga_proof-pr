@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 214" width="1200" height="214" role="img" aria-label="Five pillars: real proof, before and after, risk by rules, any AI or none, one comment">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1215"/><stop offset="55%" stop-color="#0f181c"/><stop offset="100%" stop-color="#142126"/>
+    </linearGradient>
+    <radialGradient id="glowO" cx="0.18" cy="0.25" r="0.6"><stop offset="0%" stop-color="#ff7b3b" stop-opacity="0.18"/><stop offset="100%" stop-color="#ff7b3b" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glowM" cx="0.85" cy="0.7" r="0.5"><stop offset="0%" stop-color="#3dd98f" stop-opacity="0.144"/><stop offset="100%" stop-color="#3dd98f" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(236,230,218,0.045)" stroke-width="1"/></pattern>
+    
+    <style>
+      .sans { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+      .serif { font-family: Georgia, 'Times New Roman', serif; font-style: italic; }
+      .mono { font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace; }
+      @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+      @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+      @keyframes glowStamp { 0%, 100% { stroke-opacity: 0.55; } 50% { stroke-opacity: 1; } }
+      @keyframes flow { to { stroke-dashoffset: -24; } }
+      .pulse { animation: pulse 2.2s ease-in-out infinite; }
+      .p2 { animation-delay: 0.5s; } .p3 { animation-delay: 1s; } .p4 { animation-delay: 1.5s; } .p5 { animation-delay: 2s; }
+      .blink { animation: blink 1.1s step-end infinite; }
+      .stamp { animation: glowStamp 2.6s ease-in-out infinite; }
+      .flow { animation: flow 1.2s linear infinite; }
+      @media (prefers-reduced-motion: reduce) { .pulse, .blink, .stamp, .flow { animation: none; } }
+    </style>
+  </defs>
+  <rect x="4" y="4" width="1192" height="206" rx="22" fill="url(#bg)"/>
+  <rect x="4" y="4" width="1192" height="206" rx="22" fill="url(#grid)"/>
+  
+  <rect x="4" y="4" width="1192" height="206" rx="22" fill="none" stroke="rgba(236,230,218,0.22)" stroke-width="1.5"/>
+  <text x="28" y="32" class="mono" font-size="11" font-weight="700" letter-spacing="1.4" fill="#ffc857">FIVE PILLARS · FACTS FIRST, AI SECOND</text>
+  <text x="1172" y="32" text-anchor="end" class="mono" font-size="11" letter-spacing="1.2" fill="rgba(236,230,218,0.38)">NODE 18+ · ZERO DEPENDENCIES</text>
+  <rect x="28" y="48" width="214" height="146" rx="12" fill="#132127" stroke="rgba(236,230,218,0.14)"/>
+  <rect x="42" y="48" width="186" height="3" rx="1.5" fill="#ff7b3b"/>
+  
+  <rect x="44" y="66" width="92" height="22" rx="6" fill="rgba(236,230,218,0.06)" stroke="#ff7b3b" stroke-opacity="0.55"/>
+  <text x="90" y="81" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" letter-spacing="1" fill="#ff7b3b">01 · TESTS</text>
+  <circle class="pulse p1" cx="222" cy="77" r="4.5" fill="#ff7b3b"/>
+  <text x="44" y="122" class="sans" font-size="18" font-weight="800" fill="#ece6da">Real proof</text>
+  <text x="44" y="146" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">The PR's own tests run</text>
+  <text x="44" y="164" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">on the old code and on</text>
+  <text x="44" y="182" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">the new code. Both shown.</text>
+  <rect x="260" y="48" width="214" height="146" rx="12" fill="#132127" stroke="rgba(236,230,218,0.14)"/>
+  <rect x="274" y="48" width="186" height="3" rx="1.5" fill="#3dd98f"/>
+  
+  <rect x="276" y="66" width="114.2" height="22" rx="6" fill="rgba(236,230,218,0.06)" stroke="#3dd98f" stroke-opacity="0.55"/>
+  <text x="333.1" y="81" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" letter-spacing="1" fill="#3dd98f">02 · PICTURES</text>
+  <circle class="pulse p2" cx="454" cy="77" r="4.5" fill="#3dd98f"/>
+  <text x="276" y="122" class="sans" font-size="18" font-weight="800" fill="#ece6da">Before and after</text>
+  <text x="276" y="146" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">Screenshots of changed</text>
+  <text x="276" y="164" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">pages, desktop and phone,</text>
+  <text x="276" y="182" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">changes boxed in red.</text>
+  <rect x="492" y="48" width="214" height="146" rx="12" fill="#132127" stroke="rgba(236,230,218,0.14)"/>
+  <rect x="506" y="48" width="186" height="3" rx="1.5" fill="#ffc857"/>
+  
+  <rect x="508" y="66" width="92" height="22" rx="6" fill="rgba(236,230,218,0.06)" stroke="#ffc857" stroke-opacity="0.55"/>
+  <text x="554" y="81" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" letter-spacing="1" fill="#ffc857">03 · RULES</text>
+  <circle class="pulse p3" cx="686" cy="77" r="4.5" fill="#ffc857"/>
+  <text x="508" y="122" class="sans" font-size="18" font-weight="800" fill="#ece6da">Risk by rules</text>
+  <text x="508" y="146" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">Migrations, version bumps</text>
+  <text x="508" y="164" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">and deleted files are</text>
+  <text x="508" y="182" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">flagged by rules, not opinion.</text>
+  <rect x="724" y="48" width="214" height="146" rx="12" fill="#132127" stroke="rgba(236,230,218,0.14)"/>
+  <rect x="738" y="48" width="186" height="3" rx="1.5" fill="#3dd98f"/>
+  
+  <rect x="740" y="66" width="69.80000000000001" height="22" rx="6" fill="rgba(236,230,218,0.06)" stroke="#3dd98f" stroke-opacity="0.55"/>
+  <text x="774.9" y="81" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" letter-spacing="1" fill="#3dd98f">04 · AI</text>
+  <circle class="pulse p4" cx="918" cy="77" r="4.5" fill="#3dd98f"/>
+  <text x="740" y="122" class="sans" font-size="18" font-weight="800" fill="#ece6da">Any AI, or none</text>
+  <text x="740" y="146" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">Claude, OpenAI, Gemini,</text>
+  <text x="740" y="164" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">your own model, or no AI.</text>
+  <text x="740" y="182" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">The facts never come from AI.</text>
+  <rect x="956" y="48" width="214" height="146" rx="12" fill="#132127" stroke="rgba(236,230,218,0.14)"/>
+  <rect x="970" y="48" width="186" height="3" rx="1.5" fill="#ff7b3b"/>
+  
+  <rect x="972" y="66" width="69.80000000000001" height="22" rx="6" fill="rgba(236,230,218,0.06)" stroke="#ff7b3b" stroke-opacity="0.55"/>
+  <text x="1006.9" y="81" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" letter-spacing="1" fill="#ff7b3b">05 · CI</text>
+  <circle class="pulse p5" cx="1150" cy="77" r="4.5" fill="#ff7b3b"/>
+  <text x="972" y="122" class="sans" font-size="18" font-weight="800" fill="#ece6da">One comment</text>
+  <text x="972" y="146" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">GitHub, GitLab and Azure</text>
+  <text x="972" y="164" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">DevOps. Updated on every</text>
+  <text x="972" y="182" class="sans" font-size="12.5" fill="rgba(236,230,218,0.66)">push. Never blocks a merge.</text>
+</svg>
