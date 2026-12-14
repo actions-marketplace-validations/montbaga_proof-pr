@@ -54,10 +54,10 @@ jobs:
       sha: \${{ steps.gate.outputs.sha }}
       base: \${{ steps.gate.outputs.base }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - id: gate
@@ -76,12 +76,12 @@ jobs:
       BASE: origin/\${{ needs.gate.outputs.base }}
       NOTE: \${{ needs.gate.outputs.note }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: \${{ needs.gate.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
 ${node ? '      - name: Install packages\n        run: npm ci\n' : ''}      - name: Refresh the checks comment (and decide whether this run writes the AI note)

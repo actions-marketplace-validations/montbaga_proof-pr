@@ -3,7 +3,34 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { installSkill, uninstallSkill, skillHome } from '../scripts/lib/install.mjs';
+import { setupCi } from '../scripts/lib/setup.mjs';
+import { VERSION } from '../scripts/lib/version.mjs';
+import { run } from '../scripts/lib/run.mjs';
+import { makeRepo } from './helpers.mjs';
+
+const TOOL_DIR = join(fileURLToPath(new URL('.', import.meta.url)), '..');
+
+test('the copy setup-ci puts into a project runs on its own, as the pipeline runs it', () => {
+  const r = makeRepo();
+  try {
+    r.g('remote', 'add', 'origin', 'https://github.com/acme/widgets.git');
+    setupCi(r.dir, { env: {} });
+    const cli = join(r.dir, '.claude', 'skills', 'proof-pr', 'scripts', 'proof-pr.mjs');
+    for (const args of [['version'], ['--help']]) {
+      const out = run(process.execPath, [cli, ...args], { cwd: r.dir });
+      assert.equal(out.code, 0, `${args.join(' ')}: ${out.err}`);
+    }
+    assert.equal(run(process.execPath, [cli, 'version'], { cwd: r.dir }).out.trim(), VERSION);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test('the version in the code matches package.json', () => {
+  assert.equal(VERSION, JSON.parse(readFileSync(join(TOOL_DIR, 'package.json'), 'utf8')).version);
+});
 
 test('install copies the skill for Claude Code, replaces an older proof-pr, and uninstall removes it', () => {
   const home = mkdtempSync(join(tmpdir(), 'proof-pr-home-'));

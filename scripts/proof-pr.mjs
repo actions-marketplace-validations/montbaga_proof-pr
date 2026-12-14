@@ -12,8 +12,7 @@ import { gate } from './lib/gate.mjs';
 import { writeNote } from './lib/note.mjs';
 import { ciDefaults, pipelineWarning } from './lib/scm.mjs';
 import { installSkill, uninstallSkill } from './lib/install.mjs';
-
-const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+import { VERSION } from './lib/version.mjs';
 
 const HELP = `proof-pr ${VERSION}: a pull request note with real proof (GitHub, GitLab, Azure DevOps; any AI model)
 
