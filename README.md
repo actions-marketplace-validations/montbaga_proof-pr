@@ -69,6 +69,8 @@
 
 Every push to a pull request gets checked, with an AI note. About 5 minutes. The commands are the same in PowerShell, Terminal and Git Bash.
 
+On GitLab or Azure DevOps? Jump to [Step by step: GitLab](#step-by-step-gitlab) or [Step by step: Azure DevOps](#step-by-step-azure-devops).
+
 **1 · Add `/proof-pr` to Claude Code** (optional)
 ```sh
 npx github:montbaga/proof-pr install
@@ -106,7 +108,7 @@ Push a branch and open a pull request into `main`. In 2 to 5 minutes one comment
 
 > Pull requests opened before step 4 do not have proof-pr on their branch yet: click **Update branch** on them first.
 
-GitLab or Azure DevOps? See [For your team](#for-your-team).
+GitLab or Azure DevOps? Follow [Step by step: GitLab](#step-by-step-gitlab) or [Step by step: Azure DevOps](#step-by-step-azure-devops).
 
 ---
 
@@ -309,36 +311,149 @@ Keys with no stamp: save them under the service's usual name (`MISTRAL_API_KEY`,
 
 From then on, every pull request gets one comment by itself, updated on every push.
 
-<details>
-<summary><b>Step by step: GitHub</b></summary>
+### Step by step: GitHub
 
-Follow the [Quick start](#quick-start-github). Good to know:
+Follow [Quick start: GitHub](#quick-start-github) above. Good to know:
 
-- The `/proof-pr` comment works once the workflow file is on your main branch.
-- If no comment appears, open the **Actions** tab for the `proof-pr` run, and check **Settings → Actions → General → Workflow permissions**.
+- The `/proof-pr` comment works once `.github/workflows/proof-pr.yml` is on your `main` branch.
+- If no comment appears, open the **Actions** tab for the `proof-pr` run, and check **Settings → Actions → General → Workflow permissions** (set to **Read and write permissions**).
 
-</details>
+---
 
-<details>
-<summary><b>Step by step: GitLab</b></summary>
+### Step by step: GitLab
 
-1. Run `proof-pr setup-ci`. It writes `.gitlab/proof-pr.gitlab-ci.yml` and includes it from a new `.gitlab-ci.yml`. If you already have one, it tells you what to add.
-2. Under **Settings → CI/CD → Variables**, add `PROOF_PR_GITLAB_TOKEN`: a project or personal access token with the `api` scope. Masked, not protected.
-3. Optional: add `PROOF_PR_AI_KEY` the same way.
-4. If your pipeline has no `test` stage, change `stage:` in `.gitlab/proof-pr.gitlab-ci.yml`.
+Every push to a merge request gets checked, with an AI note. About 5 minutes. The commands are the same in PowerShell, Terminal and Git Bash.
 
-</details>
+**1 · Add `/proof-pr` to Claude Code** (optional)
+```sh
+npx github:montbaga/proof-pr install
+```
+Close and reopen Claude Code.
 
-<details>
-<summary><b>Step by step: Azure DevOps</b></summary>
+**2 · Open your project, on `main`**
+```sh
+cd path/to/your/project
+git checkout main
+git pull
+```
 
-1. Run `proof-pr setup-ci`. It writes `.azure-pipelines/proof-pr.yml` (checks) and `.azure-pipelines/proof-pr-note.yml` (a new note on request).
-2. **Pipelines → New pipeline:** create one pipeline from each file.
-3. **Project settings → Repositories → your repository → Policies → your main branch → Build validation:** add `proof-pr` with an **Automatic** trigger and `proof-pr-note` with a **Manual** trigger. Set both to **Optional**.
-4. **Project settings → Repositories → Security:** give "*project* Build Service" the permission **Contribute to pull requests**.
-5. Optional: add the secret variable `PROOF_PR_AI_KEY` to both pipelines. Using a variable group? Run `proof-pr setup-ci --variable-group <name>` and allow both pipelines to use it.
+**3 · Set up proof-pr**
+```sh
+npx github:montbaga/proof-pr setup-ci
+```
+It writes `.proof-pr.json`, `.claude/skills/proof-pr`, and `.gitlab/proof-pr.gitlab-ci.yml`. If your project has no `.gitlab-ci.yml` yet, it creates one too. If you already have `.gitlab-ci.yml`, add the two `include:` lines that `setup-ci` prints at the top of your file (and if your pipeline has custom stages without `test`, change `stage: test` in `.gitlab/proof-pr.gitlab-ci.yml` to match one of yours).
 
-</details>
+**4 · Commit and push**
+```sh
+git add .gitlab-ci.yml .gitlab/proof-pr.gitlab-ci.yml .proof-pr.json
+git add -f .claude/skills/proof-pr
+git commit -m "Add proof-pr"
+git push
+```
+
+**5 · Add a GitLab token so the pipeline can post comments**
+
+GitLab's built-in job token cannot write merge request comments, so create one token with the `api` scope:
+- **Project access token** (paid or trial plans): **Settings → Access tokens → Add new token**. Role: **Developer** or **Maintainer**. Scope: check **`api`**. Click **Create project access token** and copy it.
+- **Or a personal access token** (works on every plan, including GitLab Free): click your **avatar → Edit profile → Access tokens → Add new token**. Scope: check **`api`**. Click **Create personal access token** and copy it.
+
+Save it in your project under **Settings → CI/CD → Variables → Add variable**:
+- Visibility: **Masked**
+- Flags: **uncheck Protect variable** (merge request branches are not protected, so a protected variable is hidden from them)
+- Key: `PROOF_PR_GITLAB_TOKEN`
+- Value: paste the token, then click **Add variable**.
+
+**6 · Add your AI key** (skip it for no AI)
+
+In **Settings → CI/CD → Variables → Add variable**:
+- Visibility: **Masked**
+- Flags: **uncheck Protect variable** (and uncheck **Expand variable reference** if your key has `$` in it)
+- Key: `PROOF_PR_AI_KEY`
+- Value: your key from any AI service, then click **Add variable**.
+
+**7 · Open a merge request**
+
+Push a branch and open a merge request into `main`. In 2 to 5 minutes one comment appears: the AI note on top, Proof, Screenshots and Risk below. Every new push updates that same comment. For a new AI note later, open the merge request's **Pipelines** tab and click **Run** next to `proof-pr-note`.
+
+> Merge requests opened before step 4 do not have proof-pr on their branch yet: rebase or merge `main` into that branch first.
+
+---
+
+### Step by step: Azure DevOps
+
+Every push to a pull request gets checked, with an AI note. About 5 to 8 minutes the first time. The commands are the same in PowerShell, Terminal and Git Bash.
+
+**1 · Add `/proof-pr` to Claude Code** (optional)
+```sh
+npx github:montbaga/proof-pr install
+```
+Close and reopen Claude Code.
+
+**2 · Open your project, on `main`**
+```sh
+cd path/to/your/project
+git checkout main
+git pull
+```
+
+**3 · Set up proof-pr**
+```sh
+npx github:montbaga/proof-pr setup-ci
+```
+It writes `.proof-pr.json`, `.claude/skills/proof-pr`, `.azure-pipelines/proof-pr.yml` (automatic checks and AI note), and `.azure-pipelines/proof-pr-note.yml` (a new AI note on request).
+
+If you prefer keeping your AI key in a shared Azure variable group instead of on each pipeline, run this instead:
+```sh
+npx github:montbaga/proof-pr setup-ci --variable-group proof-pr
+```
+
+**4 · Commit and push**
+```sh
+git add .azure-pipelines/proof-pr.yml .azure-pipelines/proof-pr-note.yml .proof-pr.json
+git add -f .claude/skills/proof-pr
+git commit -m "Add proof-pr"
+git push
+```
+
+**5 · Create the two pipelines in Azure DevOps**
+
+1. Open **Pipelines → New pipeline → Azure Repos Git**, pick your repository, and choose **Existing Azure Pipelines YAML file**.
+2. Pick `/.azure-pipelines/proof-pr.yml` and click **Continue**. Click the arrow next to **Run** and choose **Save**. If Azure gave it another name, click **More actions (⋮) → Rename/move** and name it `proof-pr`.
+3. Click **New pipeline** again, pick `/.azure-pipelines/proof-pr-note.yml`, click **Save**, and name it `proof-pr-note`.
+
+**6 · Allow the pipeline to comment on pull requests**
+
+1. Click **Project settings** (bottom left) **→ Repositories**, pick your repository, and open **Security**.
+2. Under **Users**, click **`<Your Project> Build Service (<Your Organization>)`**.
+3. Set **Contribute to pull requests** to **Allow**.
+
+**7 · Add your AI key** (skip it for no AI)
+
+- **On each pipeline** (default): open **Pipelines → `proof-pr` → Edit → Variables → New variable**. Name: `PROOF_PR_AI_KEY`. Value: your key from any AI service. Check **Keep this value secret**, click **OK** and **Save**. Do the same on `proof-pr-note`.
+- **Or in a variable group** (if you used `--variable-group proof-pr` in step 3): open **Pipelines → Library → + Variable group**, name it `proof-pr`, add `PROOF_PR_AI_KEY`, click the **lock icon** to make it secret, and click **Save**. Then click **Pipeline permissions** in that group and add `proof-pr` and `proof-pr-note`.
+
+**8 · Turn on pull request checks on `main`**
+
+Azure Repos starts pull request pipelines through branch policies:
+1. Open **Project settings → Repositories**, pick your repository, open **Policies**, and under **Branch Policies** click `main`.
+2. Next to **Build Validation**, click **+**:
+   - Build pipeline: `proof-pr`
+   - Trigger: **Automatic**
+   - Policy requirement: **Optional** (so it never blocks merging)
+   - Display name: `proof-pr`
+   - Click **Save**.
+3. Click **+** next to **Build Validation** once more:
+   - Build pipeline: `proof-pr-note`
+   - Trigger: **Manual**
+   - Policy requirement: **Optional**
+   - Display name: `proof-pr-note`
+   - Click **Save**.
+
+**9 · Open a pull request**
+
+Push a branch and open a pull request into `main`. In 2 to 5 minutes one closed comment thread appears (closed so it never blocks completing the pull request): the AI note on top, Proof, Screenshots and Risk below. Every new push updates that same comment. For a new AI note later, click **Queue** next to `proof-pr-note` on the pull request.
+
+> Pull requests opened before step 4 do not have proof-pr on their branch yet: merge or rebase `main` into that branch first.
 
 <details>
 <summary><b>What the comment looks like</b></summary>
@@ -415,8 +530,8 @@ The built-in rules cover database migrations, SQL, CI workflow files, cloud setu
 <summary><b>Logins on your computer, and where pictures are stored</b></summary>
 
 - **GitHub:** `GH_TOKEN`, `GITHUB_TOKEN`, the `gh` tool, then the login git saved when you last pushed. Pictures go on a separate `proof-pr-assets` branch, never your pull request's branch.
-- **GitLab:** `PROOF_PR_GITLAB_TOKEN`, `GITLAB_TOKEN`, then git's saved login (`PROOF_PR_GITLAB_URL` for your own server). Pictures are uploaded to the project.
-- **Azure DevOps:** `PROOF_PR_AZURE_TOKEN` (a personal access token with Code: Read & write), then git's saved login. Pictures are attached to the pull request.
+- **GitLab:** `PROOF_PR_GITLAB_TOKEN`, `GITLAB_TOKEN`, the `glab` tool, then git's saved login (`PROOF_PR_GITLAB_URL` for your own server). Pictures are uploaded to the project.
+- **Azure DevOps:** `PROOF_PR_AZURE_TOKEN` (a personal access token with Code: Read & write), `AZURE_DEVOPS_EXT_PAT`, then git's saved login. Pictures are attached to the pull request.
 
 The token stays in memory and goes only to that platform. If the project is public, the pictures are public too.
 
@@ -459,7 +574,7 @@ The token stays in memory and goes only to that platform. If the project is publ
 
 <br><br>
 
-**proof-pr `v1.0.5`** · Built by [**Monty Bagati**](https://www.linkedin.com/in/monty-bagati-90454626/)  
+**proof-pr `v1.0.6`** · Built by [**Monty Bagati**](https://www.linkedin.com/in/monty-bagati-90454626/)  
 <sub>Apache License 2.0 · Copyright 2026 Monty Bagati</sub>
 
 </div>
