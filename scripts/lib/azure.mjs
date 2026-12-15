@@ -76,16 +76,19 @@ export function makeAzureApi(token, scheme = 'bearer', fetchImpl = globalThis.fe
       },
       body: body === undefined ? undefined : binary ? body : JSON.stringify(body),
     };
+    // A new comment thread is never sent twice: after a server error it may already be saved. Only "too many
+    // requests" (429) means it was not, so only that is tried again.
+    const once = method === 'POST' && /\/threads(\?|$)/.test(full);
     for (let attempt = 1; ; attempt++) {
       let res;
       try {
         res = await fetchImpl(full, init);
       } catch (e) {
-        if (attempt >= 5 || e.name === 'TimeoutError') throw e;
+        if (once || attempt >= 5 || e.name === 'TimeoutError') throw e;
         await sleep((retryWaitMs ?? 3000) * attempt);
         continue;
       }
-      if (!RETRY.has(res.status) || attempt >= 5) return res;
+      if (!RETRY.has(res.status) || attempt >= 5 || (once && res.status !== 429)) return res;
       const after = Number(res.headers?.get?.('retry-after'));
       const wait = retryWaitMs !== undefined ? retryWaitMs * attempt : Number.isFinite(after) && after > 0 ? Math.min(65000, after * 1000 + 500) : Math.min(65000, (res.status === 429 ? 10000 : 3000) * attempt);
       await sleep(wait);

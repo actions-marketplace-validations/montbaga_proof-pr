@@ -1,6 +1,6 @@
 {
   "name": "proof-pr",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "private": true,
   "description": "Pull request notes with real proof: tests on the old and new code, before and after screenshots, risk by rules, and an optional AI explanation. GitHub, GitLab and Azure DevOps.",
   "license": "Apache-2.0",

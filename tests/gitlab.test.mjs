@@ -158,3 +158,16 @@ test('GitLab API waits and retries on 429 rate limits and 503 errors, including 
   assert.deepEqual(res, { url: '/uploads/ok/a.png', size: 7 });
   assert.equal(calls.length, 3);
 });
+
+test('GitLab: a new comment is not sent twice after a server error, only after "too many requests"', async () => {
+  const answer = (status) => ({ ok: status < 300, status, headers: { get: () => '0' }, text: async () => (status < 300 ? '{"id":7}' : '{"message":"busy"}') });
+  let calls = 0;
+  const failing = makeGitLabApi('tok', 'https://gitlab.com/api/v4', async () => (calls++, answer(502)), { retryWaitMs: 1 });
+  await assert.rejects(failing('POST', '/projects/42/merge_requests/3/notes', { body: 'x' }), /502/);
+  assert.equal(calls, 1, 'it may already be saved, so it is not sent again');
+
+  calls = 0;
+  const limited = makeGitLabApi('tok', 'https://gitlab.com/api/v4', async () => (calls++, answer(calls === 1 ? 429 : 200)), { retryWaitMs: 1 });
+  assert.deepEqual(await limited('POST', '/projects/42/merge_requests/3/notes', { body: 'x' }), { id: 7 });
+  assert.equal(calls, 2, '429 means it was not saved, so it is sent again');
+});

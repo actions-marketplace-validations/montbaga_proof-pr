@@ -108,8 +108,6 @@ Push a branch and open a pull request into `main`. In 2 to 5 minutes one comment
 
 > Pull requests opened before step 4 do not have proof-pr on their branch yet: click **Update branch** on them first.
 
-GitLab or Azure DevOps? Follow [Step by step: GitLab](#step-by-step-gitlab) or [Step by step: Azure DevOps](#step-by-step-azure-devops).
-
 ---
 
 ## Why this exists
@@ -574,7 +572,7 @@ The token stays in memory and goes only to that platform. If the project is publ
 
 <br><br>
 
-**proof-pr `v1.0.6`** · Built by [**Monty Bagati**](https://www.linkedin.com/in/monty-bagati-90454626/)  
+**proof-pr `v1.0.7`** · Built by [**Monty Bagati**](https://www.linkedin.com/in/monty-bagati-90454626/)  
 <sub>Apache License 2.0 · Copyright 2026 Monty Bagati</sub>
 
 </div>

@@ -209,6 +209,20 @@ test('Azure DevOps API waits and retries on 429 rate limits and 503 errors', asy
   assert.equal(calls, 3);
 });
 
+test('Azure DevOps: a new comment is not sent twice after a server error, only after "too many requests"', async () => {
+  const thread = 'https://dev.azure.com/acme/Widgets/_apis/git/repositories/widgets/pullrequests/5/threads';
+  const answer = (status) => ({ ok: status < 300, status, headers: { get: () => '0' }, text: async () => (status < 300 ? '{"id":1}' : '{"message":"busy"}') });
+  let calls = 0;
+  const failing = makeAzureApi('tok', 'bearer', async () => (calls++, answer(503)), { retryWaitMs: 1 });
+  await assert.rejects(failing('POST', thread, { comments: [] }), /503/);
+  assert.equal(calls, 1, 'it may already be saved, so it is not sent again');
+
+  calls = 0;
+  const limited = makeAzureApi('tok', 'bearer', async () => (calls++, answer(calls === 1 ? 429 : 200)), { retryWaitMs: 1 });
+  assert.deepEqual(await limited('POST', thread, { comments: [] }), { id: 1 });
+  assert.equal(calls, 2, '429 means it was not saved, so it is sent again');
+});
+
 test('Azure DevOps: a call that is still "preview" is asked again as preview, as Azure DevOps says', async () => {
   const seen = [];
   const fetchImpl = async (url) => {

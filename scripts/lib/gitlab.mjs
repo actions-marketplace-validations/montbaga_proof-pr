@@ -56,16 +56,19 @@ export function makeGitLabApi(token, base, fetchImpl = globalThis.fetch, { retry
       },
       body: body ? (form ? body : JSON.stringify(body)) : undefined,
     };
+    // A new comment is never sent twice: after a server error it may already be saved. Only "too many
+    // requests" (429) means it was not, so only that is tried again.
+    const once = method === 'POST' && /\/notes(\?|$)/.test(path);
     let res;
     for (let attempt = 1; ; attempt++) {
       try {
         res = await fetchImpl(`${base}${path}`, init);
       } catch (e) {
-        if (attempt >= 5 || e.name === 'TimeoutError') throw e;
+        if (once || attempt >= 5 || e.name === 'TimeoutError') throw e;
         await sleep((retryWaitMs ?? 3000) * attempt);
         continue;
       }
-      if (!RETRY.has(res.status) || attempt >= 5) break;
+      if (!RETRY.has(res.status) || attempt >= 5 || (once && res.status !== 429)) break;
       await sleep(retryDelay(res, attempt, retryWaitMs));
     }
     const text = await res.text();
