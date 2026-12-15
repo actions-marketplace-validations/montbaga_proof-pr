@@ -568,6 +568,8 @@ test('setup-ci for GitLab: pipeline file, an include in a new .gitlab-ci.yml, an
     assert.deepEqual(res.written, ['.claude/skills/proof-pr/', '.proof-pr.json', '.gitlab/proof-pr.gitlab-ci.yml', '.gitlab-ci.yml']);
     assert.equal(readFileSync(join(r.dir, '.gitlab-ci.yml'), 'utf8'), 'include:\n  - local: .gitlab/proof-pr.gitlab-ci.yml\n');
     const p = readFileSync(join(r.dir, '.gitlab/proof-pr.gitlab-ci.yml'), 'utf8');
+    assert.match(p, /interruptible: true/);
+    assert.match(p, /resource_group: proof-pr-\$CI_MERGE_REQUEST_IID/);
     assert.match(p, /\$CI_PIPELINE_SOURCE == "merge_request_event"/);
     assert.match(p, /when: manual/);
     assert.match(p, /PROOF_PR_GITLAB_TOKEN= CI_JOB_TOKEN= node "\$PROOF_PR_TOOL" note --reuse-only/);

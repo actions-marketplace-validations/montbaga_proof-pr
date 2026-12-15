@@ -102,6 +102,7 @@ export async function launchBrowser(path = findBrowser()) {
     '--no-first-run',
     '--no-default-browser-check',
     '--disable-extensions',
+    '--disable-dev-shm-usage',
     '--disable-background-networking',
     '--hide-scrollbars',
     '--mute-audio',

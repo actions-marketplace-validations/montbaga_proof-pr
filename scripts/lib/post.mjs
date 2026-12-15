@@ -37,7 +37,7 @@ export async function postNote({ cwd, file, pr, yes = false, base, api, env = pr
   if (check.errors.length) return blocked('The note has errors. Fix them first.');
 
   const where = detect(root, env);
-  if (!where) return blocked('The "origin" remote is not on GitHub or GitLab, so there is nowhere to post.');
+  if (!where) return blocked('The "origin" remote is not on GitHub, GitLab or Azure DevOps, so there is nowhere to post.');
   const branch = currentBranch(root);
   if (!pr && !branch) return blocked(`No branch is checked out. Say which ${where.label} with --pr <number>.`);
 

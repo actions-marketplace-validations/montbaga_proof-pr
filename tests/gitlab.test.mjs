@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseGitLabRemote } from '../scripts/lib/gitlab.mjs';
+import { parseGitLabRemote, makeGitLabApi } from '../scripts/lib/gitlab.mjs';
 import { detect, connect } from '../scripts/lib/scm.mjs';
 import { postNote, publishPictures } from '../scripts/lib/post.mjs';
 import { refresh, AUTO_MARKER } from '../scripts/lib/refresh.mjs';
@@ -134,4 +134,27 @@ test('GitLab pipeline: one automatic comment per merge request, numbers taken fr
   } finally {
     r.cleanup();
   }
+});
+
+test('GitLab API waits and retries on 429 rate limits and 503 errors, including file uploads', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push(url);
+    if (calls.length <= 2) {
+      return {
+        ok: false,
+        status: calls.length === 1 ? 429 : 503,
+        headers: { get: (h) => (h === 'retry-after' ? '0' : null) },
+        text: async () => '{"message":"Rate limit exceeded"}',
+      };
+    }
+    const size = init.body instanceof FormData ? init.body.get('file').size : 0;
+    return { ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ url: '/uploads/ok/a.png', size }) };
+  };
+  const api = makeGitLabApi('tok', 'https://gitlab.com/api/v4', fetchImpl, { retryWaitMs: 1 });
+  const form = new FormData();
+  form.append('file', new Blob([Buffer.from('pngdata')], { type: 'image/png' }), 'a.png');
+  const res = await api('POST', '/projects/42/uploads', form);
+  assert.deepEqual(res, { url: '/uploads/ok/a.png', size: 7 });
+  assert.equal(calls.length, 3);
 });

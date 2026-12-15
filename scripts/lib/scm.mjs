@@ -81,7 +81,7 @@ export function detect(root, env = process.env) {
 /** A logged-in client for the project's platform, or a plain reason why not. */
 export function connect(root, { env = process.env, api } = {}) {
   const where = detect(root, env);
-  if (!where) return { where, client: null, reason: 'The "origin" remote is not on GitHub or GitLab, so there is nowhere to post.' };
+  if (!where) return { where, client: null, reason: 'The "origin" remote is not on GitHub, GitLab or Azure DevOps, so there is nowhere to post.' };
   if (!api) {
     if (where.kind === 'github') {
       const login = getToken(root);
@@ -103,10 +103,14 @@ export function connect(root, { env = process.env, api } = {}) {
     } else {
       const login = getGitLabToken(root, where.host, env);
       if (!login) {
+        const remote = git(root, ['remote', 'get-url', 'origin'], { allowFail: true });
+        const https = /^https?:\/\//i.test(remote.code === 0 ? remote.out.trim() : '');
         return {
           where,
           client: null,
-          reason: 'No GitLab login found. Set PROOF_PR_GITLAB_TOKEN (a project access token with the "api" scope), or push once with git so it saves your login.',
+          reason: https
+            ? 'No GitLab login found. Set PROOF_PR_GITLAB_TOKEN (a project access token with the "api" scope), sign in with the glab tool, or push once with git so it saves your login.'
+            : 'No GitLab login found. Set PROOF_PR_GITLAB_TOKEN (a project access token with the "api" scope), or sign in with the glab tool.',
         };
       }
       api = makeGitLabApi(login.token, where.apiBase);

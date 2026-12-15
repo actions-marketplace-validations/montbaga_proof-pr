@@ -124,6 +124,8 @@ export function gitlabPipeline({ node, shots }) {
 .proof-pr:
   image: node:22-bookworm
   stage: test
+  interruptible: true
+  resource_group: proof-pr-$CI_MERGE_REQUEST_IID
   variables:
     GIT_DEPTH: "0"
     PROOF_PR_TOOL: ${TOOL}

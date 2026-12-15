@@ -17,6 +17,10 @@ export function getGitLabToken(root, host, env = process.env) {
     if (env[k]?.trim()) return { token: env[k].trim(), from: k };
   }
   try {
+    const r = run('glab', ['config', 'get', 'token', '--host', host], { env });
+    if (r.code === 0 && r.out.trim()) return { token: r.out.trim(), from: 'the glab tool' };
+  } catch {}
+  try {
     const r = run('git', ['credential', 'fill'], {
       cwd: root,
       input: `protocol=https\nhost=${host}\n\n`,
@@ -28,10 +32,22 @@ export function getGitLabToken(root, host, env = process.env) {
   return null;
 }
 
-export function makeGitLabApi(token, base, fetchImpl = globalThis.fetch) {
+const RETRY = new Set([429, 500, 502, 503, 504]);
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+function retryDelay(res, attempt, waitMs) {
+  if (waitMs !== undefined) return waitMs * attempt;
+  const after = Number(res.headers?.get?.('retry-after'));
+  if (Number.isFinite(after) && after > 0) return Math.min(65000, after * 1000 + 500);
+  const reset = Number(res.headers?.get?.('ratelimit-reset'));
+  if (Number.isFinite(reset) && reset > 0) return Math.min(65000, Math.max(1000, reset * 1000 - Date.now() + 1000));
+  return Math.min(65000, (res.status === 429 ? 15000 : 3000) * attempt);
+}
+
+export function makeGitLabApi(token, base, fetchImpl = globalThis.fetch, { retryWaitMs } = {}) {
   return async (method, path, body) => {
     const form = typeof FormData !== 'undefined' && body instanceof FormData;
-    const res = await fetchImpl(`${base}${path}`, {
+    const init = {
       method,
       headers: {
         Authorization: `Bearer ${token}`,
@@ -39,7 +55,19 @@ export function makeGitLabApi(token, base, fetchImpl = globalThis.fetch) {
         ...(body && !form ? { 'Content-Type': 'application/json' } : {}),
       },
       body: body ? (form ? body : JSON.stringify(body)) : undefined,
-    });
+    };
+    let res;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        res = await fetchImpl(`${base}${path}`, init);
+      } catch (e) {
+        if (attempt >= 5 || e.name === 'TimeoutError') throw e;
+        await sleep((retryWaitMs ?? 3000) * attempt);
+        continue;
+      }
+      if (!RETRY.has(res.status) || attempt >= 5) break;
+      await sleep(retryDelay(res, attempt, retryWaitMs));
+    }
     const text = await res.text();
     if (!res.ok) {
       let msg = text;
