@@ -31,15 +31,19 @@ export function getAzureToken(root, host, env = process.env, repoPath = '') {
     if (env[k]?.trim()) return { token: env[k].trim(), scheme: 'basic', from: k };
   }
   if (env.SYSTEM_ACCESSTOKEN?.trim()) return { token: env.SYSTEM_ACCESSTOKEN.trim(), scheme: 'bearer', from: 'SYSTEM_ACCESSTOKEN' };
-  const asked = [`protocol=https\nhost=${host}\n\n`];
-  if (repoPath) asked.unshift(`protocol=https\nhost=${host}\npath=${repoPath}\n\n`);
-  for (const input of asked) {
+  const asked = [[false, `protocol=https\nhost=${host}\n\n`]];
+  if (repoPath) asked.unshift([true, `protocol=https\nhost=${host}\npath=${repoPath}\n\n`]);
+  for (const [withPath, input] of asked) {
     try {
-      const r = run('git', ['credential', 'fill'], {
-        cwd: root,
-        input,
-        env: { ...env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
-      });
+      const r = run(
+        'git',
+        ['-c', `credential.useHttpPath=${withPath}`, '-c', `credential.https://${host}.useHttpPath=${withPath}`, 'credential', 'fill'],
+        {
+          cwd: root,
+          input,
+          env: { ...env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+        },
+      );
       const m = /^password=(.+)$/m.exec(r.out ?? '');
       if (r.code === 0 && m) return { token: m[1].trim(), scheme: 'auto', from: "git's saved login" };
     } catch {}

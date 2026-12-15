@@ -175,7 +175,18 @@ test('Azure DevOps: git saved login is asked for with the repository path, which
       GIT_CONFIG_KEY_1: 'credential.helper',
       GIT_CONFIG_VALUE_1: helper,
     };
-    for (const k of ['PROOF_PR_AZURE_TOKEN', 'AZURE_DEVOPS_EXT_PAT', 'SYSTEM_ACCESSTOKEN']) delete env[k];
+    for (const k of [
+      'PROOF_PR_PLATFORM',
+      'GITHUB_ACTIONS',
+      'GITHUB_REPOSITORY',
+      'TF_BUILD',
+      'GITLAB_CI',
+      'PROOF_PR_AZURE_TOKEN',
+      'AZURE_DEVOPS_EXT_PAT',
+      'SYSTEM_ACCESSTOKEN',
+    ]) {
+      delete env[k];
+    }
     assert.equal(getAzureToken(r.dir, 'dev.azure.com', env), null);
     assert.equal(getAzureToken(r.dir, 'dev.azure.com', env, 'acme/Widgets/_git/widgets').token, 'saved-token');
     assert.ok(connect(r.dir, { env }).client);
