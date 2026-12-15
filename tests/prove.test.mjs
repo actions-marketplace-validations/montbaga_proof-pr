@@ -167,3 +167,48 @@ test('refuses when there is nothing to prove', () => {
     r.cleanup();
   }
 });
+
+test('renamed and deleted test files are removed from the old code too', () => {
+  const r = makeRepo();
+  try {
+    r.g('checkout', '-q', 'main');
+    r.write('tests/old.test.mjs', "import test from 'node:test';\ntest('fails', () => { throw new Error('ghost'); });\n");
+    r.commit('old broken test');
+    r.g('checkout', '-q', '-b', 'rename-only', 'main');
+    r.g('mv', 'tests/old.test.mjs', 'tests/renamed.test.mjs');
+    r.write('tests/renamed.test.mjs', "import test from 'node:test';\ntest('ok', () => {});\n");
+    r.commit('rename test');
+    const p = prove(r.dir, { test: 'node --test "tests/*.test.mjs"', base: 'main' });
+    assert.equal(p.verdict, 'still-passes');
+    assert.doesNotMatch(p.block, /ghost/);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test('early TAP failures are kept in the output even when dozens of passing tests follow', () => {
+  const r = makeRepo();
+  try {
+    const tap = [
+      'TAP version 13',
+      'not ok 1 - math adds',
+      '  ---',
+      "  error: 'expected 5, got -1'",
+      '  ...',
+      ...Array.from({ length: 45 }, (_, i) => `ok ${i + 2} - passing case ${i + 2}`),
+      '1..46',
+      '# tests 46',
+      '# pass 45',
+      '# fail 1',
+    ];
+    r.write('runner.mjs', `import { addNumbers } from './math.mjs';\nif (addNumbers(2, 3) !== 5) { console.log(${JSON.stringify(tap.join('\n'))}); process.exit(1); }\nconsole.log('ok');\n`);
+    r.commit('tap runner');
+    const p = prove(r.dir, { test: 'node runner.mjs', base: 'main', bring: ['runner.mjs'] });
+    assert.equal(p.verdict, 'fixed');
+    assert.match(p.block, /not ok 1 - math adds/);
+    assert.match(p.block, /expected 5, got -1/);
+    assert.match(p.block, /# fail 1/);
+  } finally {
+    r.cleanup();
+  }
+});

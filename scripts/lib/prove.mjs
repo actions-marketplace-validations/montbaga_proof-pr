@@ -11,6 +11,9 @@ import { suggestTests } from './suggest.mjs';
 // it shows the old code lacked something, not that it gave a wrong result.
 const MISSING_FILE =
   /Cannot find module|ERR_MODULE_NOT_FOUND|Could not resolve|ModuleNotFoundError|No module named|ImportError|cannot import name|does not provide an export named|is not exported|ENOENT|No such file or directory|is not recognized as an internal or external command|command not found/i;
+const WRONG_RESULT = /\b(AssertionError|ERR_ASSERTION|Expected values to be|expected .+ to (equal|be|match))\b/i;
+const FAIL_START =
+  /^(?:\s*(?:not ok \d+\b|[✖✕×] (?!failing tests)|FAILED \S|--- FAIL: )|.*(?:AssertionError|Error \[ERR_|Cannot find module|ModuleNotFoundError|ImportError|SyntaxError|TypeError|ReferenceError))/;
 
 const VERDICTS = {
   fixed: ['FIXED', 'The test fails on the old code and passes with this PR.'],
@@ -51,7 +54,7 @@ export function failingTests(output) {
 const passed = (r) => r && !r.timedOut && r.code === 0;
 const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
 
-function tail(text, clean) {
+function tail(text, clean, failed = false) {
   const lines = clean(text)
     .split('\n')
     // Stack lines from inside Node itself never help a reviewer.
@@ -59,7 +62,21 @@ function tail(text, clean) {
     .map((l) => (l.length > 300 ? `${l.slice(0, 300)} ...` : l));
   while (lines.length && !lines.at(-1).trim()) lines.pop();
   while (lines.length && !lines[0].trim()) lines.shift();
-  return { text: lines.slice(-30).join('\n'), cut: lines.length > 30 };
+  if (!failed || lines.length <= 30) return { text: lines.slice(-30).join('\n'), cut: lines.length > 30 };
+  const last = lines.slice(-30);
+  if (last.some((l) => FAIL_START.test(l))) return { text: last.join('\n'), cut: true };
+  const picked = [];
+  for (let i = 0; i < lines.length - 8 && picked.length < 21; i++) {
+    if (!FAIL_START.test(lines[i])) continue;
+    for (let j = i; j < Math.min(lines.length - 8, i + 10) && picked.length < 21; j++) {
+      if (j > i && /^(?:ok \d+\b|# Subtest:)/.test(lines[j])) break;
+      picked.push(lines[j]);
+      i = j;
+      if (/^\s*\.\.\.\s*$/.test(lines[j])) break;
+    }
+  }
+  if (!picked.length) return { text: last.join('\n'), cut: true };
+  return { text: [...picked, '...', ...lines.slice(-8)].join('\n'), cut: true };
 }
 
 function resultCell(side) {
@@ -116,21 +133,28 @@ export function prove(cwd, opts = {}) {
 
   // "auto": run only the tests linked to this change, not the whole suite.
   const auto = opts.test === 'auto';
+  let subset = false;
   if (auto) {
     const s = suggestTests(root, ch);
     if (!s.tests.length || !s.command) {
       throw new Error('No test is linked to this change, so no test was run. ("test": "auto" runs only the tests linked to the change.)');
     }
+    subset = Boolean(s.subset);
     opts = { ...opts, test: s.command };
   }
 
   // The PR's own test files are copied into the old code, so the new tests run against the old code.
   const bring = [...new Set((opts.bring ?? []).map((p) => p.replace(/\\/g, '/').replace(/^\.\//, '')))];
+  const remove = [];
   if (!opts.noBringTests) {
-    for (const f of ch.files) if (f.status !== 'D' && isTestFile(f.path) && !bring.includes(f.path)) bring.push(f.path);
+    for (const f of ch.files) {
+      if (f.status === 'D' && isTestFile(f.path)) remove.push(f.path);
+      else if (f.status === 'R' && f.oldPath && isTestFile(f.oldPath)) remove.push(f.oldPath);
+      if (f.status !== 'D' && isTestFile(f.path) && !bring.includes(f.path)) bring.push(f.path);
+    }
   }
 
-  const wt = openWorktrees(root, ch, { bring, link: opts.link ?? [] });
+  const wt = openWorktrees(root, ch, { bring, remove, link: opts.link ?? [] });
   const { before, after } = wt.sides;
   let cleaned = false;
   try {
@@ -150,8 +174,8 @@ export function prove(cwd, opts = {}) {
   else if (passed(before.run)) verdict = 'broken';
   else verdict = 'still-fails';
 
-  const output = (s) => tail(s.run ? s.run.output : s.setup.output, wt.clean);
-  const weak = verdict === 'fixed' && MISSING_FILE.test(before.run.output);
+  const output = (s) => tail(s.run ? s.run.output : s.setup.output, wt.clean, !passed(s.run));
+  const weak = verdict === 'fixed' && MISSING_FILE.test(before.run.output) && !WRONG_RESULT.test(before.run.output);
   let meaning = VERDICTS[verdict][1];
   if (weak) {
     meaning +=
@@ -159,7 +183,8 @@ export function prove(cwd, opts = {}) {
   }
 
   const id = newId();
-  const facts = [`- Test command: ${codeSpan(opts.test)}${auto ? ' (picked by proof-pr: only the tests linked to this change)' : ''}`];
+  const picked = auto ? (subset ? ' (picked by proof-pr: only the tests linked to this change)' : ' (picked by proof-pr)') : '';
+  const facts = [`- Test command: ${codeSpan(opts.test)}${picked}`];
   if (opts.setup) facts.push(`- Setup command (run on both): ${codeSpan(opts.setup)}`);
   if (bring.length) facts.push(`- Test files from this PR, copied into the old code: ${bring.map(codeSpan).join(', ')}`);
   if (wt.linked.length) facts.push(`- Linked from the project folder (the same for both): ${wt.linked.map(codeSpan).join(', ')}`);

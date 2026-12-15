@@ -24,7 +24,12 @@ export function detectRunner(root, files) {
       script = JSON.parse(readFileSync(pkgFile, 'utf8')).scripts?.test ?? '';
     } catch {}
     const npm = (name, make) => ({ name, whole: 'npm test', make });
-    if (/\bnode\b[^&|;]*--test\b/.test(script)) return npm('node --test', (f) => `node --test ${f.join(' ')}`);
+    const nodeTest = /(?:^|[&|;]\s*)([^&|;]*?\bnode\b[^&|;]*?--test)\b/.exec(script);
+    if (nodeTest) {
+      const cmd = nodeTest[1].trim().replace(/\s+/g, ' ');
+      return npm('node --test', (f) => `${cmd} ${f.join(' ')}`);
+    }
+    if (/\btsx\b[^&|;]*--test\b/.test(script)) return npm('tsx --test', (f) => `npx tsx --test ${f.join(' ')}`);
     if (/\bvitest\b/.test(script)) return npm('vitest', (f) => `npx vitest run ${f.join(' ')}`);
     if (/\bjest\b/.test(script)) return npm('jest', (f) => `npx jest ${f.join(' ')}`);
     if (/\bmocha\b/.test(script)) return npm('mocha', (f) => `npx mocha ${f.join(' ')}`);
@@ -80,12 +85,13 @@ export function suggestTests(root, ch) {
   const ranked = [...picks.values()].sort((a, b) => b.score - a.score || a.file.localeCompare(b.file));
   const chosen = ranked.slice(0, 8);
   const runner = detectRunner(root, files);
-  let command = runner?.whole ?? null;
-  if (runner?.make && chosen.length) command = runner.make(chosen.map((t) => quote(t.file)));
+  const subset = Boolean(runner?.make && chosen.length);
+  const command = subset ? runner.make(chosen.map((t) => quote(t.file))) : (runner?.whole ?? null);
   return {
     tests: chosen.map((t) => ({ file: t.file, why: t.why.join('; ') })),
     more: Math.max(0, ranked.length - chosen.length),
     command,
+    subset,
     whole: runner?.whole ?? null,
     runner: runner?.name ?? null,
   };
@@ -94,7 +100,7 @@ export function suggestTests(root, ch) {
 const PAGE = /\.html?$/i;
 const STYLE_OR_COMPONENT = /\.(css|scss|sass|less|jsx|tsx|vue|svelte)$/i;
 const ASSET = /\.(css|scss|sass|less|m?js|jsx|tsx?|vue|svelte)$/i;
-const NOT_A_PAGE = /(^|\/)(node_modules|\.claude|dist|build|coverage)\//;
+const NOT_A_PAGE = /(^|\/)(node_modules|\.claude|dist|build|out|vendor|coverage)\//;
 
 /**
  * Which pages a change can make look different: pages it edits, and every page that loads a changed file
@@ -180,5 +186,5 @@ export function shotPlan(setting, root, ch) {
 
 /** Does the project have web pages? Then setup-ci turns automatic screenshots on. */
 export function hasWebPages(root) {
-  return listFiles(root, 'HEAD').some((f) => /\.html?$/i.test(f) && !/(^|\/)(node_modules|\.claude|dist|build|coverage)\//.test(f));
+  return listFiles(root, 'HEAD').some((f) => PAGE.test(f) && !NOT_A_PAGE.test(f));
 }

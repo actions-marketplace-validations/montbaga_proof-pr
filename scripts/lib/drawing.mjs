@@ -1,4 +1,4 @@
-import { isTestFile } from './git.mjs';
+import { fileRank } from './change-view.mjs';
 
 // The drawing in an AI-written note must show the change itself: changed files, and lines that really
 // changed. A drawing that points at the wrong part of the code (a heading, when the sentence under it
@@ -29,38 +29,46 @@ function inLines(content, lines) {
   });
 }
 
-function isChangedFile(text, ch) {
+function matchingFiles(text, ch) {
   const c = text.replace(/^[\s│├└─|`*>]+/, '').replace(/[`/]+$/, '').trim();
-  if (!c) return false;
-  const files = ch.files.flatMap((f) => [f.path, f.oldPath].filter(Boolean));
-  return files.some((f) => f === c || f.endsWith(`/${c}`) || f.startsWith(`${c}/`));
+  if (!c) return [];
+  return ch.files
+    .filter((f) => [f.path, f.oldPath].filter(Boolean).some((p) => p === c || p.endsWith(`/${c}`) || p.startsWith(`${c}/`)))
+    .map((f) => f.path);
 }
 
 /** What is wrong with a drawing, compared with the real change. Empty when it is right. */
 export function drawingProblems(drawing, ch) {
-  const added = ch.added.map((l) => l.text);
-  const removed = ch.removed.map((l) => l.text);
   const problems = [];
+  let scope = null;
+  const linesIn = (list) => (scope ? list.filter((l) => scope.has(l.file)) : list).map((l) => l.text);
   for (const raw of String(drawing ?? '').split('\n')) {
     if (!raw.trim()) continue;
     const sign = raw[0] === '+' || raw[0] === '-' ? raw[0] : '';
     const content = withoutNote(sign ? raw.slice(1) : raw).trim();
     if (!content || /^(\.\.\.|…)$/.test(content)) continue;
-    if (sign === '+' && !inLines(content, added)) {
+    if (!sign) {
+      const files = matchingFiles(content, ch);
+      if (files.length) {
+        scope = new Set(files);
+        continue;
+      }
+      if (!inLines(content, [...ch.added, ...ch.removed].map((l) => l.text))) {
+        problems.push(`The drawing shows "${content}", which is neither a changed file nor a changed line.`);
+      }
+    } else if (sign === '+' && !inLines(content, linesIn(ch.added))) {
       problems.push(`The drawing shows "+ ${content}", but no added line in the change says that. Copy changed lines exactly.`);
-    } else if (sign === '-' && !inLines(content, removed)) {
+    } else if (sign === '-' && !inLines(content, linesIn(ch.removed))) {
       problems.push(`The drawing shows "- ${content}", but no removed line in the change says that. Copy changed lines exactly.`);
-    } else if (!sign && !isChangedFile(content, ch) && !inLines(content, [...added, ...removed])) {
-      problems.push(`The drawing shows "${content}", which is neither a changed file nor a changed line.`);
     }
   }
   return problems;
 }
 
 /** Show the part of a long line around where it changed. */
-function around(line, from, to, room = 40) {
+function around(line, from, to, room = 40, max = 110) {
   const start = Math.max(0, from - room);
-  const end = Math.min(line.length, to + room);
+  const end = Math.min(line.length, to + room, start + max);
   return `${start > 0 ? '...' : ''}${line.slice(start, end).trim()}${end < line.length ? '...' : ''}`;
 }
 
@@ -120,7 +128,7 @@ export function autoDrawing(ch, { maxFiles = 3, maxLines = 4 } = {}) {
   const files = ch.files
     .map((f) => f.path)
     .filter((p) => byFile.has(p))
-    .sort((x, y) => Number(isTestFile(x)) - Number(isTestFile(y)))
+    .sort((x, y) => fileRank(x) - fileRank(y))
     .slice(0, maxFiles);
   const out = [];
   for (const path of files) {

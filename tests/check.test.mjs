@@ -154,3 +154,15 @@ test('info still works on the risk block used by check', () => {
     r.cleanup();
   }
 });
+
+test('framework names like Node.js and Vue.js pass, while real missing .js paths still fail', () => {
+  const r = makeRepo();
+  try {
+    const { text } = goodNote(r, { extra: '\nRuns on `Node.js` 22 with `Next.js` and `Vue.js`.' });
+    assert.deepEqual(checkNote(r.dir, text, { base: 'main' }).errors, []);
+    const bad = goodNote(r, { extra: '\nOpens `src/node.js`.' });
+    assert.ok(has(checkNote(r.dir, bad.text, { base: 'main' }).errors, /`src\/node\.js`/));
+  } finally {
+    r.cleanup();
+  }
+});

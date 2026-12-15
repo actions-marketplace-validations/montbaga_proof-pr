@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { suggestTests, suggestPages, isRunnableTest, shotPlan, MAX_AUTO_PAGES } from '../scripts/lib/suggest.mjs';
+import { suggestTests, suggestPages, detectRunner, isRunnableTest, shotPlan, MAX_AUTO_PAGES } from '../scripts/lib/suggest.mjs';
 import { changeSet } from '../scripts/lib/git.mjs';
 import { gatherInfo, formatInfo } from '../scripts/lib/info.mjs';
 import { makeRepo } from './helpers.mjs';
@@ -129,5 +129,28 @@ test('"auto" photographs every changed page up to 100, phone size too for up to 
     assert.equal(plan.more, 20);
   } finally {
     big.cleanup();
+  }
+});
+
+test('keeps node flags like --import tsx, and skips vendor html templates', () => {
+  const r = makeRepo();
+  try {
+    r.g('checkout', '-q', 'main');
+    r.write('package.json', JSON.stringify({ scripts: { test: 'node --import tsx --test "tests/*.test.mjs"' } }));
+    r.write('vendor/pkg/template.html', '<script src="math.js"></script>\n');
+    r.write('site/index.html', '<script src="math.js"></script>\n');
+    r.commit('setup');
+    r.g('checkout', '-q', 'fix');
+    r.g('merge', '-q', '--no-edit', 'main');
+    r.write('site/math.ts', 'export const x = 1;\n');
+    r.commit('ts change');
+    const runner = detectRunner(r.dir, ['tests/math.test.mjs']);
+    assert.equal(runner.make(['tests/math.test.mjs']), 'node --import tsx --test tests/math.test.mjs');
+    const s = suggestTests(r.dir, changeSet(r.dir, 'main'));
+    assert.equal(s.subset, true);
+    const pages = suggestPages(r.dir, changeSet(r.dir, 'main'));
+    assert.deepEqual(pages.pages, ['site/index.html']);
+  } finally {
+    r.cleanup();
   }
 });

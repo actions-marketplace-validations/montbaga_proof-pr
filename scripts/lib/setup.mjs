@@ -336,7 +336,8 @@ export function setupCi(
     if (!name || /[\r\n]/.test(name)) throw new Error('--variable-group needs the name of a variable group, on one line.');
     cfg.azure = { ...cfg.azure, variableGroup: name };
   }
-  cfg.ignore = [...new Set([...(cfg.ignore ?? []), `${SKILL_DIR}/**`])];
+  cfg.ignore = cfg.ignore?.filter((g) => g !== `${SKILL_DIR}/**`);
+  if (cfg.ignore && !cfg.ignore.length) delete cfg.ignore;
   writeFileSync(cfgFile, `${JSON.stringify(cfg, null, 2)}\n`);
   written.push(CONFIG_FILE);
 
@@ -392,12 +393,16 @@ export function setupCi(
 
   // Many projects ignore .claude/ in .gitignore; then git would quietly leave proof-pr out of the commit.
   const hidden = written.filter((w) => gitOk(root, ['check-ignore', '-q', w.endsWith('/') ? `${w}SKILL.md` : w]));
+  const plain = written.filter((w) => !hidden.includes(w));
   for (const h of hidden) {
     warnings.push(`Your .gitignore hides ${h}, so a normal "git add" would leave it out and the pipeline would fail.`);
   }
+  const addCmd = plain.length
+    ? `"git add ${plain.join(' ')}" and "git add -f ${hidden.join(' ')}"`
+    : `"git add -f ${hidden.join(' ')}"`;
   next.unshift(
     hidden.length
-      ? `Look at the files, then add them with "git add -f ${hidden.join(' ')}" (the -f is needed because of your .gitignore), commit and push.`
+      ? `Look at the files, then add them with ${addCmd} (the -f is needed because of your .gitignore), commit and push.`
       : 'Look at the files, commit them, and push.',
   );
   return { kind, written, config: cfg, warnings, next, hidden };

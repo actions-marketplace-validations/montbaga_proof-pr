@@ -56,7 +56,7 @@ function shortStatus(e) {
 }
 
 export async function shots(cwd, opts = {}) {
-  const pages = [].concat(opts.page ?? []).filter(Boolean);
+  const pages = [...new Set([].concat(opts.page ?? []).filter(Boolean))];
   if (!pages.length) throw new Error('Say which page to photograph: --page <file or path>, for example --page index.html');
   const root = repoRoot(cwd);
   const baseRef = resolveBase(root, opts.base);
@@ -112,13 +112,36 @@ export async function shots(cwd, opts = {}) {
     const fullHeight = Math.max(before.size?.height ?? 0, after.size?.height ?? 0);
     let top = 0;
     let bottom = fullHeight - 1;
+    let outsideCut = 0;
     if (!opts.selector && !opts.noCrop && bottom + 1 > MAX_TALL) {
       if (diff?.rows) {
-        top = Math.max(0, diff.rows.top - MARGIN);
-        bottom = Math.min(bottom, diff.rows.bottom + MARGIN, top + MAX_TALL - 1);
+        if (diff.rows.bottom - diff.rows.top + 2 * MARGIN <= MAX_TALL) {
+          top = Math.max(0, diff.rows.top - MARGIN);
+          bottom = Math.min(bottom, diff.rows.bottom + MARGIN, top + MAX_TALL - 1);
+        } else {
+          const boxes = diff.boxes ?? [];
+          const area = (b) => (b.right - b.x + 1) * (b.bottom - b.y + 1);
+          let bestScore = -1;
+          for (const anchor of boxes) {
+            const wTop = Math.max(0, Math.min(fullHeight - MAX_TALL, anchor.y - MARGIN));
+            const wBottom = Math.min(fullHeight - 1, wTop + MAX_TALL - 1);
+            const inside = boxes.filter((b) => b.y >= wTop && b.bottom <= wBottom);
+            const score = inside.reduce((n, b) => n + area(b), 0);
+            if (score > bestScore) {
+              bestScore = score;
+              top = wTop;
+              const lastBottom = inside.length ? Math.max(...inside.map((b) => b.bottom)) : anchor.bottom;
+              bottom = Math.min(wBottom, Math.max(top, lastBottom + MARGIN));
+            }
+          }
+          outsideCut = boxes.filter((b) => b.bottom < top || b.y > bottom).length;
+        }
       } else {
         bottom = view.height - 1;
       }
+    }
+    if (outsideCut) {
+      e.text += ` (${outsideCut} other changed area${outsideCut === 1 ? ' is' : 's are'} outside this ${top}-${bottom} px cut.)`;
     }
     const cut = (buf) => (top === 0 && bottom + 1 >= pngSize(buf).height ? buf : cropRows(buf, top, bottom));
     let base = `${slug(page)}${opts.selector ? '-part' : ''}-${viewName}`;

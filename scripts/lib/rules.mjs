@@ -8,6 +8,8 @@ export const DEFAULT_RULES = {
     { path: '**/migrations/**', why: 'database migration: changes to stored data are hard to undo' },
     { path: '*.sql', why: 'database change: changes to stored data are hard to undo' },
     { path: '.github/workflows/**', why: "GitHub workflow: runs by itself and can use the repo's secrets" },
+    { path: '{.gitlab-ci.yml,.gitlab/**/*.yml,.azure-pipelines/**/*.yml}', why: "pipeline file: runs by itself and can use the repo's secrets" },
+    { path: '.claude/skills/proof-pr/scripts/**', why: "proof-pr script: runs in the pipeline and can use the repo's secrets" },
     { path: '*.tf', why: 'cloud setup change: can create or delete real servers' },
   ],
   wide: [
@@ -68,7 +70,7 @@ export function findRisks(ch, rules) {
   }
 
   for (const l of ch.added) {
-    if (isIgnored(rules, l.file) || isTestFile(l.file) || /\.(md|txt|rst)$/i.test(l.file)) continue;
+    if (isIgnored(rules, l.file) || isTestFile(l.file) || /\.(md|txt|rst)$/i.test(l.file) || l.file.startsWith('.claude/skills/proof-pr/')) continue;
     for (const r of TEXT_RULES) if (r.re.test(l.text)) add(oneWay, `${l.file}:${l.line}`, r.why);
   }
 

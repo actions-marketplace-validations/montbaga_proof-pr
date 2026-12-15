@@ -63,7 +63,7 @@ function removeLinks(links) {
  * - link: folders from the user's project linked into both (like node_modules)
  * Always call close() in a finally block.
  */
-export function openWorktrees(root, ch, { bring = [], link = [] } = {}) {
+export function openWorktrees(root, ch, { bring = [], remove = [], link = [] } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'proof-pr-'));
   const sides = {
     before: { dir: join(tmp, 'before'), sha: ch.baseSha, label: '<old code>' },
@@ -94,6 +94,9 @@ export function openWorktrees(root, ch, { bring = [], link = [] } = {}) {
       [pathForms(root), '<project>'],
       [pathForms(homedir()), '~'],
     ];
+    for (const p of remove) {
+      rmSync(join(sides.before.dir, p), { force: true });
+    }
     for (const p of bring) {
       if (!gitOk(root, ['cat-file', '-e', `${ch.headSha}:${p}`])) throw new Error(`--bring ${p}: this file is not in the PR's code.`);
       const dest = join(sides.before.dir, p);

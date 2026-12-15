@@ -96,6 +96,12 @@ test('parts that differ between two pictures of the same new page (live timings)
   const d = comparePng(a, after, { afterAgain });
   assert.equal(d.boxes.length, 0);
   assert.equal(d.unstable, true);
+
+  const firstDigit = (x, y) => y >= 40 && y < 50 && x >= 8 && x < 14;
+  const oldPage = picture(200, 100, (x, y) => (firstDigit(x, y) ? [120, 120, 120] : plain()));
+  const load1 = picture(200, 100, (x, y) => (firstDigit(x, y) ? [255, 255, 255] : digits(1)(x, y)));
+  const load2 = picture(200, 100, (x, y) => (firstDigit(x, y) ? [255, 255, 255] : digits(3)(x, y)));
+  assert.equal(comparePng(oldPage, load1, { afterAgain: load2 }).boxes.length, 0);
 });
 
 test('changes close together share one box, so a changed sentence is one box, not one per letter', () => {

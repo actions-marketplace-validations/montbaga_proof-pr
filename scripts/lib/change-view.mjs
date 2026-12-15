@@ -9,12 +9,14 @@ const NOISE =
 const DOCS = /\.(md|txt|rst|adoc)$|(^|\/)docs?\//i;
 const CONFIG = /\.(json|ya?ml|toml|ini|cfg|lock)$|(^|\/)\.[^/]+$/i;
 
-function rank(f) {
-  if (NOISE.test(f.path)) return 4;
-  if (isTestFile(f.path)) return 1;
-  if (DOCS.test(f.path) || CONFIG.test(f.path)) return 2;
+export function fileRank(path) {
+  if (NOISE.test(path)) return 4;
+  if (isTestFile(path)) return 1;
+  if (DOCS.test(path) || CONFIG.test(path)) return 2;
   return 0;
 }
+
+const rank = (f) => fileRank(f.path);
 
 /**
  * The change as the model sees it, within a budget of characters.

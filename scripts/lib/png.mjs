@@ -125,6 +125,26 @@ export function cropRows(buf, top, bottom) {
 
 export const pngSize = (buf) => ({ width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) });
 
+function mergeBoxes(boxes) {
+  const out = [...boxes];
+  for (let merged = true; merged; ) {
+    merged = false;
+    for (let i = 0; i < out.length && !merged; i++) {
+      for (let j = i + 1; j < out.length; j++) {
+        const a = out[i];
+        const b = out[j];
+        if (a.x <= b.right && b.x <= a.right && a.y <= b.bottom && b.y <= a.bottom) {
+          out[i] = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom) };
+          out.splice(j, 1);
+          merged = true;
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Group changed pixels into boxes: changes close together (a word, a line, a button) become one box.
  * Works on a grid of small cells, so it stays fast on tall pages.
@@ -179,7 +199,8 @@ export function changeBoxes(mask, width, height, { cell = 8, gap = 2, pad = 6, m
         bottom: Math.min(height - 1, (y1 + 1) * cell - 1 + pad),
       });
     }
-    if (boxes.length <= max || g > Math.max(cw, chh)) return boxes;
+    const merged = pad > 0 ? mergeBoxes(boxes) : boxes;
+    if (merged.length <= max || g > Math.max(cw, chh)) return merged;
   }
 }
 
@@ -282,7 +303,8 @@ export function comparePng(beforeBuf, afterBuf, { threshold = 32, afterAgain = n
   let unstableCount = 0;
   if (afterAgain) {
     const c = decodePng(afterAgain);
-    const near = 6;
+    const nearX = 24;
+    const nearY = 6;
     for (let y = 0; y < Math.min(b.height, c.height); y++) {
       for (let x = 0; x < Math.min(b.width, c.width); x++) {
         const ib = (y * b.width + x) * 4;
@@ -291,8 +313,8 @@ export function comparePng(beforeBuf, afterBuf, { threshold = 32, afterAgain = n
           Math.max(Math.abs(b.data[ib] - c.data[ic]), Math.abs(b.data[ib + 1] - c.data[ic + 1]), Math.abs(b.data[ib + 2] - c.data[ic + 2])) > threshold;
         if (!differs) continue;
         unstableCount++;
-        for (let yy = Math.max(0, y - near); yy <= Math.min(height - 1, y + near); yy++) {
-          unstable.fill(1, yy * width + Math.max(0, x - near), yy * width + Math.min(width, x + near + 1));
+        for (let yy = Math.max(0, y - nearY); yy <= Math.min(height - 1, y + nearY); yy++) {
+          unstable.fill(1, yy * width + Math.max(0, x - nearX), yy * width + Math.min(width, x + nearX + 1));
         }
       }
     }

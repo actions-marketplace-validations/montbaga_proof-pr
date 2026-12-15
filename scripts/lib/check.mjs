@@ -27,6 +27,13 @@ const SKIP = new Set(
     'forEach indexOf startsWith endsWith localStorage sessionStorage innerHTML textContent'
   ).split(' '),
 );
+const TECH_NAMES = new Set(
+  (
+    'node.js next.js vue.js nuxt.js react.js express.js three.js chart.js d3.js solid.js alpine.js ' +
+    'ember.js nest.js astro.js electron.js pdf.js bun.js deno.js highlight.js prism.js p5.js ' +
+    'babylon.js pixi.js leaflet.js moment.js day.js'
+  ).split(' '),
+);
 const SAFE_CLAIM = /\b(two-way( door)?|easy to (undo|roll ?back|revert)|safe to merge|low[- ]risk|no risk|zero risk|risk[- ]free)\b/gi;
 // Template lines like "<One sentence: ...>" or "- <file>: <why start here>" left in by mistake.
 const PLACEHOLDER = /^\s*(?:-\s+)?<(?:[A-Z][a-z]+ [^>\n]*|file)>.*$/m;
@@ -54,7 +61,7 @@ export function extractNames(md) {
   for (const part of parts) {
     let text = part.replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, ' ');
     text = text.replace(PATH_RE, (m) => {
-      paths.add(m);
+      if (!TECH_NAMES.has(m.toLowerCase())) paths.add(m);
       return ' ';
     });
     for (const m of text.matchAll(ID_RE)) if (!SKIP.has(m[0])) ids.add(m[0]);
@@ -129,10 +136,10 @@ export function checkNote(cwd, text, { base } = {}) {
   }
   for (const p of findPrivate(md)) warnings.push(`${p.name}: "${p.match}". Is it OK to make this public?`);
 
-  if (md.length > 65000) errors.push('Too long for a GitHub comment (the limit is 65,536 characters).');
-  else if (md.length > 8000) warnings.push('Long note. Reviewers read short notes; cut it down.');
-
   const outside = removeBlocks(md);
+  if (md.length > 65000) errors.push('Too long for a GitHub comment (the limit is 65,536 characters).');
+  else if (outside.length > 8000) warnings.push('Long note. Reviewers read short notes; cut it down.');
+
   const prose = outside.replace(FENCE_RE, '\n');
   const leftover = PLACEHOLDER.exec(prose) ?? TEMPLATE_TEXT.exec(outside);
   if (leftover) errors.push(`Template text is still in the note: "${leftover[0].trim().slice(0, 80)}". Fill it in or remove it.`);
@@ -200,9 +207,12 @@ export function checkNote(cwd, text, { base } = {}) {
   }
 
   // 3b. In an AI-written note, the drawing must show the change itself: changed files and lines that really changed.
-  const drawingAt = md.indexOf(DRAWING_MARKER);
+  const drawingAt = outside.indexOf(DRAWING_MARKER);
   if (drawingAt !== -1) {
-    const fenceMatch = /^(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n\1[ \t]*$/m.exec(md.slice(drawingAt));
+    const afterMarker = outside.slice(drawingAt + DRAWING_MARKER.length);
+    const nextHeading = afterMarker.search(/^## /m);
+    const section = nextHeading === -1 ? afterMarker : afterMarker.slice(0, nextHeading);
+    const fenceMatch = /^\s*(`{3,}|~{3,})[^\n]*\n([\s\S]*?)\n\1[ \t]*$/m.exec(section);
     if (fenceMatch) errors.push(...drawingProblems(fenceMatch[2], ch));
   }
 

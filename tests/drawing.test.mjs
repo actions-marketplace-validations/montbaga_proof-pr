@@ -108,3 +108,21 @@ test('check refuses an AI note whose drawing does not match the change', () => {
     r.cleanup();
   }
 });
+
+test('autoDrawing picks source files ahead of docs and caps long unmatched lines, and drawingProblems scopes lines to their file', () => {
+  const r = makeRepo();
+  try {
+    r.write('.github/workflows/ci.yml', 'name: CI\n');
+    r.write('ARCHITECTURE.md', `${'A very long paragraph '.repeat(60)}\n`);
+    r.write('src/engine.mjs', 'export function runEngine() {\n  return true;\n}\n');
+    r.commit('many files');
+    const ch = changeSet(r.dir, 'main');
+    const d = autoDrawing(ch);
+    assert.ok(d.indexOf('src/engine.mjs') < d.indexOf('tests/math.test.mjs'));
+    assert.ok(!d.includes('ARCHITECTURE.md'));
+    assert.ok(d.split('\n').every((l) => l.length < 130), d);
+    assert.equal(drawingProblems(' math.mjs\n+ export function runEngine() {', ch).length, 1);
+  } finally {
+    r.cleanup();
+  }
+});
