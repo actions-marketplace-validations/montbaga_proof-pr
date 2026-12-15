@@ -90,7 +90,8 @@ export function connect(root, { env = process.env, api } = {}) {
       }
       api = makeApi(login.token);
     } else if (where.kind === 'azure') {
-      const login = getAzureToken(root, where.host, env);
+      const segments = [where.host === 'dev.azure.com' ? where.org : null, where.project, '_git', where.repo].filter(Boolean);
+      const login = getAzureToken(root, where.host, env, segments.map(encodeURIComponent).join('/'));
       if (!login) {
         return {
           where,

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseAzureRemote, makeAzureApi } from '../scripts/lib/azure.mjs';
+import { parseAzureRemote, makeAzureApi, getAzureToken } from '../scripts/lib/azure.mjs';
 import { detect, ciDefaults, connect } from '../scripts/lib/scm.mjs';
 import { postNote, publishPictures } from '../scripts/lib/post.mjs';
 import { refresh, AUTO_MARKER } from '../scripts/lib/refresh.mjs';
@@ -160,6 +160,42 @@ test('Azure DevOps login: a sign-in page (203) counts as a failed login, and git
   assert.deepEqual(seen, ['Bearer', 'Basic']);
   const bearerOnly = makeAzureApi('tok', 'bearer', fetchImpl);
   await assert.rejects(bearerOnly('GET', 'https://dev.azure.com/acme/_apis/x'), /login is not valid/);
+});
+
+test('Azure DevOps: git saved login is asked for with the repository path, which the credential helper needs', () => {
+  const r = makeRepo();
+  try {
+    r.g('remote', 'add', 'origin', 'https://dev.azure.com/acme/Widgets/_git/widgets');
+    const helper = '!f() { grep -q "^path=acme/Widgets/_git/widgets$" && printf "username=u\\npassword=saved-token\\n"; }; f';
+    const env = {
+      ...process.env,
+      GIT_CONFIG_COUNT: '2',
+      GIT_CONFIG_KEY_0: 'credential.helper',
+      GIT_CONFIG_VALUE_0: '',
+      GIT_CONFIG_KEY_1: 'credential.helper',
+      GIT_CONFIG_VALUE_1: helper,
+    };
+    for (const k of ['PROOF_PR_AZURE_TOKEN', 'AZURE_DEVOPS_EXT_PAT', 'SYSTEM_ACCESSTOKEN']) delete env[k];
+    assert.equal(getAzureToken(r.dir, 'dev.azure.com', env), null);
+    assert.equal(getAzureToken(r.dir, 'dev.azure.com', env, 'acme/Widgets/_git/widgets').token, 'saved-token');
+    assert.ok(connect(r.dir, { env }).client);
+  } finally {
+    r.cleanup();
+  }
+});
+
+test('Azure DevOps API waits and retries on 429 rate limits and 503 errors', async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls++;
+    if (calls <= 2) {
+      return { ok: false, status: calls === 1 ? 429 : 503, headers: { get: () => '0' }, text: async () => '{"message":"throttled"}' };
+    }
+    return { ok: true, status: 200, headers: { get: () => null }, text: async () => '{"ok":true}' };
+  };
+  const api = makeAzureApi('tok', 'bearer', fetchImpl, { retryWaitMs: 1 });
+  assert.deepEqual(await api('GET', 'https://dev.azure.com/acme/_apis/x'), { ok: true });
+  assert.equal(calls, 3);
 });
 
 test('Azure DevOps: a call that is still "preview" is asked again as preview, as Azure DevOps says', async () => {

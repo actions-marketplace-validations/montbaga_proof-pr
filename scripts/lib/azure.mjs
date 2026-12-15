@@ -26,25 +26,31 @@ export function parseAzureRemote(url) {
  * Find an Azure DevOps login: PROOF_PR_AZURE_TOKEN or AZURE_DEVOPS_EXT_PAT (personal access tokens),
  * SYSTEM_ACCESSTOKEN (the pipeline's own login), then git's saved login.
  */
-export function getAzureToken(root, host, env = process.env) {
+export function getAzureToken(root, host, env = process.env, repoPath = '') {
   for (const k of ['PROOF_PR_AZURE_TOKEN', 'AZURE_DEVOPS_EXT_PAT']) {
     if (env[k]?.trim()) return { token: env[k].trim(), scheme: 'basic', from: k };
   }
   if (env.SYSTEM_ACCESSTOKEN?.trim()) return { token: env.SYSTEM_ACCESSTOKEN.trim(), scheme: 'bearer', from: 'SYSTEM_ACCESSTOKEN' };
-  try {
-    const r = run('git', ['credential', 'fill'], {
-      cwd: root,
-      input: `protocol=https\nhost=${host}\n\n`,
-      env: { ...env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
-    });
-    const m = /^password=(.+)$/m.exec(r.out ?? '');
-    if (r.code === 0 && m) return { token: m[1].trim(), scheme: 'auto', from: "git's saved login" };
-  } catch {}
+  const asked = [`protocol=https\nhost=${host}\n\n`];
+  if (repoPath) asked.unshift(`protocol=https\nhost=${host}\npath=${repoPath}\n\n`);
+  for (const input of asked) {
+    try {
+      const r = run('git', ['credential', 'fill'], {
+        cwd: root,
+        input,
+        env: { ...env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+      });
+      const m = /^password=(.+)$/m.exec(r.out ?? '');
+      if (r.code === 0 && m) return { token: m[1].trim(), scheme: 'auto', from: "git's saved login" };
+    } catch {}
+  }
   return null;
 }
 
 const API_VERSION = '7.1';
 const PREVIEW_NEEDED = /-preview flag must be supplied/i;
+const RETRY = new Set([429, 500, 502, 503, 504]);
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const withVersion = (url) => (/[?&]api-version=/.test(url) ? url : `${url}${url.includes('?') ? '&' : '?'}api-version=${API_VERSION}`);
 const asPreview = (url) => url.replace(/([?&]api-version=)([\d.]+)(?=&|$)/, '$1$2-preview');
 
@@ -52,11 +58,11 @@ const asPreview = (url) => url.replace(/([?&]api-version=)([\d.]+)(?=&|$)/, '$1$
  * Azure DevOps answers a bad login with 203 and a sign-in page, not 401. Both count as "not logged in".
  * Some of its calls are still "preview" and refuse a plain version number; those are asked again as preview.
  */
-export function makeAzureApi(token, scheme = 'bearer', fetchImpl = globalThis.fetch) {
+export function makeAzureApi(token, scheme = 'bearer', fetchImpl = globalThis.fetch, { retryWaitMs } = {}) {
   const header = (s) => (s === 'basic' ? `Basic ${Buffer.from(`:${token}`).toString('base64')}` : `Bearer ${token}`);
   let current = scheme === 'auto' ? 'bearer' : scheme;
   const send = async (method, full, body, binary) => {
-    return fetchImpl(full, {
+    const init = {
       method,
       headers: {
         Authorization: header(current),
@@ -65,7 +71,21 @@ export function makeAzureApi(token, scheme = 'bearer', fetchImpl = globalThis.fe
         ...(body !== undefined ? { 'Content-Type': binary ? 'application/octet-stream' : 'application/json' } : {}),
       },
       body: body === undefined ? undefined : binary ? body : JSON.stringify(body),
-    });
+    };
+    for (let attempt = 1; ; attempt++) {
+      let res;
+      try {
+        res = await fetchImpl(full, init);
+      } catch (e) {
+        if (attempt >= 5 || e.name === 'TimeoutError') throw e;
+        await sleep((retryWaitMs ?? 3000) * attempt);
+        continue;
+      }
+      if (!RETRY.has(res.status) || attempt >= 5) return res;
+      const after = Number(res.headers?.get?.('retry-after'));
+      const wait = retryWaitMs !== undefined ? retryWaitMs * attempt : Number.isFinite(after) && after > 0 ? Math.min(65000, after * 1000 + 500) : Math.min(65000, (res.status === 429 ? 10000 : 3000) * attempt);
+      await sleep(wait);
+    }
   };
   return async (method, url, body, { binary = false } = {}) => {
     let full = withVersion(url);
