@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { git, listFiles, isTestFile } from './git.mjs';
+import { phpProject, phpSetup, nodeInstall } from './packages.mjs';
 
 // Files that are tests you can run (not helpers or fixtures that live next to them).
-const RUNNABLE = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]*\.py$|_test\.(go|py)$|_spec\.rb$|Tests?\.(java|cs|kt)$/;
+const RUNNABLE = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]*\.py$|_test\.(go|py)$|_spec\.rb$|Tests?\.(java|cs|kt)$|Test\.php$/;
 const IN_TEST_DIR = /(^|\/)(tests?|__tests__|specs?)\/[^/]+\.([cm]?[jt]sx?|py|rb)$/;
 const HELPER = /(^|\/)(helpers?|fixtures?|utils?|setup|conftest|support|mocks?|__mocks__)([./]|$)/i;
 const SOURCE = /\.([cm]?[jt]sx?|py|go|rb|rs|java|kt|cs|php|vue|svelte|swift)$/i;
@@ -35,6 +36,12 @@ export function detectRunner(root, files) {
     if (/\bmocha\b/.test(script)) return npm('mocha', (f) => `npx mocha ${f.join(' ')}`);
     if (/\bplaywright test\b/.test(script)) return npm('playwright', (f) => `npx playwright test ${f.join(' ')}`);
     if (script && !/no test specified/.test(script)) return npm('npm test', null);
+  }
+  // PHP with Composer. "php ..." works in sh and in the Windows command prompt, where vendor/bin/... would not.
+  const php = phpProject(root);
+  if (php && (php.phpunit || php.pest)) {
+    const cmd = php.laravel ? 'php artisan test' : php.pest ? 'php vendor/bin/pest' : 'php vendor/bin/phpunit';
+    return { name: cmd, whole: cmd, make: (f) => `${cmd} ${f.join(' ')}` };
   }
   if (files.some((f) => /(^|\/)(conftest\.py|pytest\.ini)$/.test(f) || /(^|\/)test_[^/]*\.py$|_test\.py$/.test(f))) {
     return { name: 'pytest', whole: 'python -m pytest', make: (f) => `python -m pytest ${f.join(' ')}` };
@@ -149,18 +156,123 @@ export function suggestPages(root, ch) {
   }
   if (!pages.size && !unnamed.length) return null;
 
-  let serve = null;
-  const pkgFile = join(root, 'package.json');
-  if (existsSync(pkgFile)) {
-    try {
-      const scripts = JSON.parse(readFileSync(pkgFile, 'utf8')).scripts ?? {};
-      const dev = scripts.dev ?? scripts.start ?? '';
-      const port = /\bvite\b/.test(dev) ? 5173 : /\bastro\b/.test(dev) ? 4321 : /\b(next|react-scripts|nuxt|remix)\b/.test(dev) ? 3000 : null;
-      if (port) serve = { command: `npm run ${scripts.dev ? 'dev' : 'start'}`, port };
-    } catch {}
-  }
   const list = [...pages].sort();
-  return { changed: [...changedPages, ...assets], pages: list, total: list.length, serve };
+  return { changed: [...changedPages, ...assets], pages: list, total: list.length, serve: devServer(root) };
+}
+
+/**
+ * An app that runs on its own server ("npm run dev" with Vite, Next.js, ...): { command, port }, or null. Not for
+ * PHP apps: there "npm run dev" only serves the styles and scripts, and the pages come from PHP.
+ */
+export function devServer(root) {
+  const pkgFile = join(root, 'package.json');
+  if (!existsSync(pkgFile) || existsSync(join(root, 'composer.json'))) return null;
+  try {
+    const scripts = JSON.parse(readFileSync(pkgFile, 'utf8')).scripts ?? {};
+    const dev = scripts.dev ?? scripts.start ?? '';
+    // Vite first: "remix vite:dev" runs on Vite's port.
+    const tool = ['vite', 'astro', 'next', 'react-scripts', 'nuxt', 'remix'].find((t) => new RegExp(`\\b${t}\\b`).test(dev));
+    if (!tool) return null;
+    const command = `npm run ${scripts.dev ? 'dev' : 'start'}`;
+    return { command, port: { vite: 5173, astro: 4321 }[tool] ?? 3000, tool, install: nodeInstall(root)?.copy ?? null };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The address of the page a Next.js file draws: app/blog/page.tsx and pages/blog.tsx are /blog. Null for other
+ * files, and for pages with a [parameter] in their address, which need real values to show anything.
+ */
+export function nextRoute(path) {
+  const app = /^(?:src\/)?app\/(?:(.*)\/)?page\.(?:[cm]?[jt]sx?|mdx?)$/.exec(path);
+  const pages = /^(?:src\/)?pages\/(.+)\.(?:[cm]?[jt]sx?|mdx?)$/.exec(path);
+  let parts;
+  if (app) parts = (app[1] ?? '').split('/').filter((p) => p && !/^\(.*\)$/.test(p) && !p.startsWith('@'));
+  else if (pages && !/^api\//.test(pages[1]) && !/(^|\/)_[^/]*$/.test(pages[1])) parts = pages[1].split('/').filter((p) => p !== 'index');
+  else return null;
+  if (parts.some((p) => p.includes('['))) return null;
+  return `/${parts.join('/')}`;
+}
+
+/** The addresses to open on an app's own server: the pages this change draws, else the home page. */
+function serverPages(s, ch) {
+  const routes = new Set();
+  for (const f of s.serve.tool === 'next' ? ch.files : []) {
+    const r = f.status !== 'D' ? nextRoute(f.path) : null;
+    if (r) routes.add(r);
+  }
+  for (const p of s.pages) routes.add(`/${p.replace(/(^|\/)index\.html?$/i, '$1')}`);
+  // Shared styles or components (globals.css, a layout, a button) change other pages too: the home page shows them.
+  if (!routes.size || s.changed.some((f) => STYLE_OR_COMPONENT.test(f) && !nextRoute(f))) routes.add('/');
+  return [...routes].sort();
+}
+
+/** A Laravel app runs on PHP's own server: { command, port }, or null. */
+export function laravelServer(root) {
+  if (!phpProject(root)?.laravel) return null;
+  return { command: 'php artisan serve --host=127.0.0.1 --port=8000', port: 8000, tool: 'laravel' };
+}
+
+/** The simple GET pages in a routes/web.php: { uri, view, controller }. Pages with a {parameter} are left out. */
+export function laravelRoutes(text) {
+  const routes = [];
+  for (const part of String(text ?? '').split(/(?=Route::)/)) {
+    const m = /^Route::(get|view)\(\s*['"]([^'"]*)['"]\s*,\s*([\s\S]*)/.exec(part);
+    if (!m || m[2].includes('{')) continue;
+    const view = (m[1] === 'view' ? /^['"]([\w./-]+)['"]/ : /\bview\(\s*['"]([\w./-]+)['"]/).exec(m[3])?.[1] ?? null;
+    const controller = (/^\[\s*\\?([\w\\]+)::class/.exec(m[3]) ?? /^['"]([\w\\]+)@\w+['"]/.exec(m[3]))?.[1].split('\\').pop() ?? null;
+    routes.push({ uri: `/${m[2].replace(/^\/+|\/+$/g, '')}`, view, controller });
+  }
+  return routes;
+}
+
+// Laravel files that can change how a page looks.
+const LARAVEL_LOOK = /^(resources\/(views|css|js|sass|scss)\/|public\/|lang\/|routes\/web\.php$|app\/Http\/Controllers\/|app\/View\/|app\/Livewire\/|(tailwind|vite)\.config\.)/;
+
+/**
+ * The pages of a Laravel app this change can make look different, or null when it changes none. A changed view or
+ * controller gives the pages that use it, a new route its page, and anything else (a layout, a component, the
+ * styles) the home page.
+ */
+export function laravelPages(root, ch) {
+  const changed = ch.files.filter((f) => f.status !== 'D' && !isTestFile(f.path) && LARAVEL_LOOK.test(f.path)).map((f) => f.path);
+  if (!changed.length) return null;
+  const read = (sha) => {
+    const r = git(root, ['show', `${sha}:routes/web.php`], { allowFail: true });
+    return r.code === 0 ? laravelRoutes(r.out) : [];
+  };
+  const routes = read(ch.headSha);
+  const before = new Set(read(ch.baseSha).map((r) => r.uri));
+  const pages = new Set();
+  const explained = new Set();
+  for (const r of routes) {
+    const viewFile = r.view && `resources/views/${r.view.replace(/\./g, '/')}.blade.php`;
+    const controllerFile = r.controller && changed.find((f) => f.startsWith('app/Http/Controllers/') && posix.basename(f) === `${r.controller}.php`);
+    if (viewFile && changed.includes(viewFile)) explained.add(viewFile);
+    if (controllerFile) explained.add(controllerFile);
+    if (explained.has(viewFile) || controllerFile || !before.has(r.uri)) pages.add(r.uri);
+  }
+  if (changed.some((f) => !explained.has(f))) pages.add('/');
+  return [...pages].sort();
+}
+
+/**
+ * How each copy of a Laravel app gets ready to show its pages: the project's setup (Composer, .env, key), its styles
+ * and scripts built when it has a build script, and its database tables.
+ */
+function laravelSetup(root, link, setup, committed) {
+  const php = phpProject(root);
+  let scripts = {};
+  try {
+    scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts ?? {};
+  } catch {}
+  const node = nodeInstall(root, { committed });
+  const build = node && !node.pnp && scripts.build ? `${node.copy} && npm run build` : null;
+  return {
+    link: build ? [].concat(link).filter((l) => l !== 'node_modules') : [].concat(link),
+    setup: [setup ?? phpSetup(php), build, 'php artisan migrate --force --no-interaction'].filter(Boolean).join(' && '),
+  };
 }
 
 // "auto" photographs every page a change can make look different, up to MAX_AUTO_PAGES. Phone-size pictures
@@ -173,11 +285,35 @@ export const PHONE_UP_TO = 10;
  * - a list: exactly those pages;  - false: nothing;
  * - "auto": the pages this change can make look different (see suggestPages). Nothing when no page can, so a
  *   site with thousands of pages is still quick.
+ * An app with its own server (Vite, Next.js, ...) is started in each copy of the code, unless servers is false.
+ * link and setup are the project's settings.
  */
-export function shotPlan(setting, root, ch) {
+export function shotPlan(setting, root, ch, { link = [], setup, servers = true } = {}) {
+  // The copies hold only what is committed: a lock file the pipeline just wrote is not there.
+  const committed = () => (ch ? new Set(listFiles(root, ch.headSha)) : undefined);
+  // A dev server follows a linked node_modules back to the project folder: Next.js refuses it, and Vite would
+  // write its cache there. So each copy installs its own packages, unless the entry says how itself.
+  const ownPackages = (shot) => {
+    const install = shot.serve && shot.link === undefined && shot.setup === undefined ? nodeInstall(root, { committed: committed() })?.copy : null;
+    if (!install || ![].concat(link).includes('node_modules')) return shot;
+    return { ...shot, link: [].concat(link).filter((l) => l !== 'node_modules'), setup: [install, setup].filter(Boolean).join(' && ') };
+  };
   if (setting === false) return { list: [], off: true };
-  if (setting !== 'auto') return { list: [].concat(setting ?? []) };
+  if (setting !== 'auto') return { list: [].concat(setting ?? []).map(ownPackages) };
+  const laravel = servers ? laravelServer(root) : null;
+  if (laravel) {
+    const all = laravelPages(root, ch);
+    if (!all) return { list: [], noPage: true };
+    const pages = all.slice(0, MAX_AUTO_PAGES);
+    const shot = { serve: laravel.command, port: laravel.port, page: pages, phone: pages.length <= PHONE_UP_TO, ...laravelSetup(root, link, setup, committed()) };
+    return { list: [shot], more: all.length - pages.length };
+  }
   const s = suggestPages(root, ch);
+  if (s?.serve && servers) {
+    const all = serverPages(s, ch);
+    const pages = all.slice(0, MAX_AUTO_PAGES);
+    return { list: [ownPackages({ serve: s.serve.command, port: s.serve.port, page: pages, phone: pages.length <= PHONE_UP_TO })], more: all.length - pages.length };
+  }
   if (!s?.pages.length) return { list: [], noPage: true };
   if (s.serve) return { list: [], serve: s.serve };
   const pages = s.pages.slice(0, MAX_AUTO_PAGES);

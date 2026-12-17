@@ -3,9 +3,10 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { repoRoot, projectFiles, gitOk } from './git.mjs';
 import { CONFIG_FILE } from './config.mjs';
-import { detectRunner, hasWebPages } from './suggest.mjs';
+import { detectRunner, hasWebPages, devServer, laravelServer } from './suggest.mjs';
 import { detect } from './scm.mjs';
 import { aiAuto } from './plan.mjs';
+import { nodeInstall, phpProject, phpSetup, PHP_APT } from './packages.mjs';
 
 export const MADE_BY = '# Made by proof-pr setup-ci.';
 export const SKILL_DIR = '.claude/skills/proof-pr';
@@ -22,7 +23,16 @@ export const platformName = (kind) => NAMES[kind];
 // A bitbucket-pipelines.yml of the team's own is never changed: proof-pr's part goes next to it, to copy in.
 const BITBUCKET_SIDE = 'bitbucket-pipelines.proof-pr.yml';
 
-export function githubWorkflow({ node, shots }) {
+// The container for GitLab, Gitea, Forgejo and Bitbucket jobs. PHP projects get Debian 13, which has PHP 8.4.
+const imageFor = (php) => (php ? 'node:22-trixie' : 'node:22-bookworm');
+
+/** One apt-get line for what the container needs: Chromium for screenshots, PHP and Composer for PHP projects. */
+function aptLine({ shots, php }) {
+  const packages = [shots && 'chromium', php && PHP_APT].filter(Boolean);
+  return packages.length ? `apt-get update -qq && apt-get install -y -qq --no-install-recommends ${packages.join(' ')} > /dev/null` : null;
+}
+
+export function githubWorkflow({ install, shots }) {
   return `${MADE_BY}
 # On every push to a pull request: runs the tests on the old and the new code (and screenshots,
 # if set up) and keeps one comment up to date. Free, no AI.
@@ -90,7 +100,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-${node ? '      - name: Install packages\n        run: npm ci\n' : ''}      - name: Refresh the checks comment (and decide whether this run writes the AI note)
+${install ? `      - name: Install packages\n        run: ${install}\n` : ''}      - name: Refresh the checks comment (and decide whether this run writes the AI note)
         run: node ${TOOL} refresh --pr "$PR" --base "$BASE" --note "$NOTE"
         env:
           GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
@@ -108,12 +118,13 @@ ${node ? '      - name: Install packages\n        run: npm ci\n' : ''}      - na
 `;
 }
 
-export function gitlabPipeline({ node, shots }) {
+export function gitlabPipeline({ install, shots, php }) {
   const before = [
     '    - git fetch --no-tags origin "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:refs/remotes/origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"',
   ];
-  if (shots) before.push('    - apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium > /dev/null');
-  if (node) before.push('    - npm ci');
+  const apt = aptLine({ shots, php });
+  if (apt) before.push(`    - ${apt}`);
+  if (install) before.push(`    - ${install}`);
   return `${MADE_BY}
 # Include it from .gitlab-ci.yml:
 #   include:
@@ -128,7 +139,7 @@ export function gitlabPipeline({ node, shots }) {
 # If your pipeline has no "test" stage, change "stage" below.
 
 .proof-pr:
-  image: node:22-bookworm
+  image: ${imageFor(php)}
   stage: test
   interruptible: true
   resource_group: proof-pr-$CI_MERGE_REQUEST_IID
@@ -172,10 +183,13 @@ proof-pr-note:
  * Gitea and Forgejo Actions. Like the GitHub workflow, but the jobs run in a Debian container (so Chromium installs
  * for screenshots), and the run's own token is passed as PROOF_PR_GITEA_TOKEN, never to GitHub.
  */
-export function giteaWorkflow({ node, shots }) {
+export function giteaWorkflow({ install: packages, shots, php }) {
+  const apt = aptLine({ shots, php });
+  const what = php ? (shots ? 'PHP and Chromium (for the screenshots)' : 'PHP') : 'Chromium for the screenshots';
+  const image = imageFor(php);
   const install = [
-    shots ? '      - name: Install Chromium for the screenshots\n        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium > /dev/null\n' : '',
-    node ? '      - name: Install packages\n        run: npm ci\n' : '',
+    apt ? `      - name: Install ${what}\n        run: ${apt}\n` : '',
+    packages ? `      - name: Install packages\n        run: ${packages}\n` : '',
   ].join('');
   return `${MADE_BY}
 # For Gitea and Forgejo Actions. On every push to a pull request: runs the tests on the old and the new code
@@ -185,7 +199,7 @@ export function giteaWorkflow({ node, shots }) {
 # A team member (write access) can comment on a pull request:
 #   /proof-pr          checks, plus a new note written by your AI model
 #   /proof-pr refresh  checks only
-# The jobs run in the node:22-bookworm container. If your runners have no "ubuntu-latest" label, change runs-on.
+# The jobs run in the ${image} container. If your runners have no "ubuntu-latest" label, change runs-on.
 # Screenshots are attached to the comment, so the run never writes to the repository.
 # The AI model is chosen in .proof-pr.json ("ai"). To update the tool, run setup-ci again.
 name: proof-pr
@@ -209,7 +223,7 @@ jobs:
   gate:
     if: github.event_name == 'pull_request' || (github.event.issue.pull_request && startsWith(github.event.comment.body, '/proof-pr'))
     runs-on: ubuntu-latest
-    container: node:22-bookworm
+    container: ${image}
     outputs:
       run: \${{ steps.gate.outputs.run }}
       note: \${{ steps.gate.outputs.note }}
@@ -230,7 +244,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
-    container: node:22-bookworm
+    container: ${image}
     timeout-minutes: 40
     env:
       PR: \${{ needs.gate.outputs.pr }}
@@ -264,14 +278,16 @@ ${install}      - name: Refresh the checks comment (and decide whether this run 
  * Bitbucket Pipelines. Each step names its own image and fetches what it needs, so it also works when copied into
  * a bitbucket-pipelines.yml the team already has.
  */
-export function bitbucketPipelines({ node, shots }) {
+export function bitbucketPipelines({ install: packages, shots, php }) {
   const prepare = [
     '            - if [ -f "$(git rev-parse --git-dir)/shallow" ]; then git fetch -q --no-tags --unshallow origin; fi',
     '            - git fetch -q --no-tags origin "+refs/heads/$BITBUCKET_PR_DESTINATION_BRANCH:refs/remotes/origin/$BITBUCKET_PR_DESTINATION_BRANCH"',
   ];
   const install = [];
-  if (shots) install.push('            - apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium > /dev/null');
-  if (node) install.push('            - npm ci');
+  const apt = aptLine({ shots, php });
+  if (apt) install.push(`            - ${apt}`);
+  if (packages) install.push(`            - ${packages}`);
+  const image = imageFor(php);
   return `${MADE_BY}
 # On every pull request push: runs the tests on the old and the new code (and screenshots, if set up) and keeps one
 # comment up to date. Free, no AI. It never fails the build, so it never blocks a merge.
@@ -287,7 +303,7 @@ pipelines:
     '**':
       - step:
           name: proof-pr
-          image: node:22-bookworm
+          image: ${image}
           script:
 ${prepare.join('\n')}
             # Bitbucket merged the target branch in. The proof runs on the pull request's own code.
@@ -309,7 +325,7 @@ ${install.map((l) => `${l}\n`).join('')}            - export PROOF_PR_AI_KEY_SET
             description: The branch the pull request goes into
       - step:
           name: proof-pr-note
-          image: node:22-bookworm
+          image: ${image}
           script:
             - if [ -z "$PROOF_PR_AI_KEY" ]; then echo "The AI note is off in this repository. Add a secured repository variable PROOF_PR_AI_KEY to turn it on."; exit 0; fi
             - export BITBUCKET_PR_ID="$PR_ID" BITBUCKET_PR_DESTINATION_BRANCH="$TARGET_BRANCH" PROOF_PR_AI_KEY_SET=true
@@ -326,7 +342,7 @@ ${install.map((l) => `${l}\n`).join('')}            - PROOF_PR_AI_KEY= node ${TO
  * Azure Pipelines steps. note: "auto" (the automatic checks: the AI note by the "ai": { "auto" } setting)
  * or "request" (a team member clicked Queue: always a new note).
  */
-function azureSteps({ node, note, group }) {
+function azureSteps({ install, note, group }) {
   const where = `this pipeline${group ? ` or to the variable group ${group.replace(/["$`\\]/g, '')}` : ''}`;
   return `pool:
   vmImage: ubuntu-latest
@@ -357,7 +373,7 @@ steps:
     displayName: Get the pull request's own code
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-${node ? '  - script: npm ci\n    displayName: Install packages\n' : ''}  - script: node ${TOOL} refresh${note === 'request' ? ' --note request' : ''}
+${install ? `  - script: ${install}\n    displayName: Install packages\n` : ''}  - script: node ${TOOL} refresh${note === 'request' ? ' --note request' : ''}
     displayName: Refresh the proof-pr comment (and decide whether this run writes the AI note)
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)
@@ -388,7 +404,7 @@ variables:
 `;
 }
 
-export function azurePipelines({ node, group }) {
+export function azurePipelines({ install, group }) {
   const checks = `${MADE_BY}
 # On every pull request push: runs the tests on the old and the new code (and screenshots, if set up)
 # and keeps one comment up to date. Free, no AI.
@@ -399,7 +415,7 @@ export function azurePipelines({ node, group }) {
 trigger: none
 pr: none
 ${azureGroup(group)}
-${azureSteps({ node, note: 'auto', group })}`;
+${azureSteps({ install, note: 'auto', group })}`;
   const note = `${MADE_BY}
 # A new note written by your AI model, on request: add this pipeline as a build validation policy with a
 # Manual trigger, and team members click "Queue" on it in the pull request. It only works if the pipeline
@@ -407,7 +423,7 @@ ${azureSteps({ node, note: 'auto', group })}`;
 trigger: none
 pr: none
 ${azureGroup(group)}
-${azureSteps({ node, note: 'request', group })}`;
+${azureSteps({ install, note: 'request', group })}`;
   return [checks, note];
 }
 
@@ -471,25 +487,31 @@ export function setupCi(
       throw new Error(`${CONFIG_FILE} is not valid JSON: ${e.message}`);
     }
   }
-  let node = false;
-  try {
-    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-    node = Boolean(Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).length);
-  } catch {}
+  // Packages: installed with the tool the project's lock file belongs to (npm, pnpm, Yarn or Bun).
+  const node = nodeInstall(root);
+  const php = phpProject(root);
+  if (node?.pnp) {
+    warnings.push(
+      'This project uses Yarn Plug\'n\'Play (no node_modules folder), which proof-pr does not support yet. Add "nodeLinker: node-modules" to .yarnrc.yml, or set "test" and "setup" in .proof-pr.json yourself.',
+    );
+  }
+  // PHP: each copy of the code (old and new) installs its own Composer packages before its tests.
+  if (php && cfg.setup === undefined) cfg.setup = phpSetup(php);
   if (test) cfg.test = test;
-  // Screenshots: a project with web pages gets "auto" (each pull request photographs the pages it can make look
-  // different). --page picks pages by hand (--phone: also at phone width), --no-shots turns them off.
+  // Screenshots: a project with web pages, or an app with its own server (Vite, Next.js, Laravel, ...), gets "auto"
+  // (each pull request photographs the pages it can make look different). --page picks pages by hand (--phone: also
+  // at phone width), --no-shots turns them off.
   const present = projectFiles(root).filter((f) => !f.startsWith(`${SKILL_DIR}/`));
   if (noShots) cfg.shots = false;
   else if (pages.length) cfg.shots = pages.map((page) => ({ page, ...(phone ? { phone: true } : {}) }));
-  else if (cfg.shots === undefined && hasWebPages(present)) cfg.shots = 'auto';
+  else if (cfg.shots === undefined && (hasWebPages(present) || devServer(root) || laravelServer(root))) cfg.shots = 'auto';
   if (!cfg.test) {
     const runner = detectRunner(root, present);
     // "auto": each pull request runs only the tests linked to its change, not the whole suite twice.
     if (runner?.whole) cfg.test = 'auto';
     else warnings.push(`No test command found. Add "test" to ${CONFIG_FILE}, or the pipeline can only report risk.`);
   }
-  if (node && !cfg.link) cfg.link = ['node_modules'];
+  if (node && !node.pnp && !cfg.link) cfg.link = ['node_modules'];
   if (aiQuality || aiService || aiProvider || aiModel || aiUrl) {
     cfg.ai = {
       ...cfg.ai,
@@ -513,12 +535,13 @@ export function setupCi(
 
   // 3. The pipeline.
   const shots = cfg.shots === 'auto' || (Boolean(cfg.shots) && Boolean([].concat(cfg.shots).length));
+  const needs = { install: node?.command ?? null, shots, php: Boolean(php) };
   const contents = {
-    github: () => [githubWorkflow({ node, shots })],
-    gitlab: () => [gitlabPipeline({ node, shots })],
-    azure: () => azurePipelines({ node, group: cfg.azure?.variableGroup }),
-    gitea: () => [giteaWorkflow({ node, shots })],
-    bitbucket: () => [bitbucketPipelines({ node, shots })],
+    github: () => [githubWorkflow(needs)],
+    gitlab: () => [gitlabPipeline(needs)],
+    azure: () => azurePipelines({ ...needs, group: cfg.azure?.variableGroup }),
+    gitea: () => [giteaWorkflow(needs)],
+    bitbucket: () => [bitbucketPipelines(needs)],
   }[kind]();
   files.forEach((f, i) => {
     mkdirSync(dirname(join(root, f)), { recursive: true });
@@ -545,7 +568,9 @@ export function setupCi(
     next.push('Add a masked CI/CD variable PROOF_PR_GITLAB_TOKEN: a project access token with the "api" scope (Settings, Access tokens).');
     next.push(`Optional, for AI notes: add a masked CI/CD variable PROOF_PR_AI_KEY. Model: ${ai}.`);
   } else if (kind === 'gitea') {
-    next.push('Turn on Actions in the repository\'s settings (Gitea: Advanced settings; Forgejo: Units) and check that a runner is ready. The jobs ask for the label "ubuntu-latest" and run in the node:22-bookworm container; change runs-on if your runners use other labels.');
+    next.push(
+      `Check that Actions is on (it is for new repositories; if the repository has no Actions tab: Gitea, Settings, Actions, General; older Gitea, Settings, Advanced Settings; Forgejo, Settings, Units) and that a runner is ready. The jobs ask for the label "ubuntu-latest" and run in the ${imageFor(Boolean(php))} container; change runs-on if your runners use other labels.`,
+    );
     next.push('On Forgejo, if the repository already has a .forgejo/workflows folder, move the file there: Forgejo reads only the first workflow folder it finds.');
     next.push(`Optional, for AI notes: add the secret PROOF_PR_AI_KEY in the repository's Settings, Actions, Secrets. Model: ${ai}.`);
     next.push('The "/proof-pr" comment only works once the workflow is on the default branch.');

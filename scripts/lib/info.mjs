@@ -134,7 +134,8 @@ export function formatInfo(i) {
   if (i.pages) {
     L.push('', `This PR changes how pages look (${i.pages.changed.slice(0, 5).join(', ')}${i.pages.changed.length > 5 ? ', ...' : ''}).`);
     if (i.pages.serve) {
-      L.push(`  Screenshots: shots --serve "${i.pages.serve.command}" --port ${i.pages.serve.port} --page / --phone`);
+      const { command, port, install } = i.pages.serve;
+      L.push(`  Screenshots: shots --serve "${command}" --port ${port}${install ? ` --setup "${install}"` : ''} --page / --phone`);
     } else if (i.pages.pages.length > 5) {
       L.push(`  ${i.pages.pages.length} pages can look different (${i.pages.pages.slice(0, 3).join(', ')}, ...).`);
       L.push(`  Screenshots: shots ${i.pages.pages.slice(0, 5).map((p) => `--page ${p}`).join(' ')}  (the pipeline photographs all of them)`);

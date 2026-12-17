@@ -40,7 +40,7 @@ Which model: users never need to know model names. With no setting, proof-pr use
 
 3. **Prove it.** Use the suggested `prove` command from `info`, unless you can see a better test for this change. If the project has its own test command in `.proof-pr.json`, that is also a good choice.
    - Test files that the PR changed are copied into the old code automatically, so the PR's tests run against the old code. That is what makes it proof.
-   - If the project needs packages installed, add `--link node_modules` (reuses the user's installed packages for both sides) or `--setup "npm ci"` (installs fresh on both sides).
+   - If the project needs packages installed, add `--link node_modules` (reuses the user's installed packages for both sides) or `--setup "npm ci"` (installs fresh on both sides). PHP with Composer: pass the `setup` line from `.proof-pr.json` as `--setup` (`setup-ci` writes it: `composer install`, plus a `.env` and app key for Laravel), and never `--link vendor` (the autoloader would load the app's classes from the wrong copy).
    - Tell the user the verdict in plain words:
      - **FIXED** (fails on the old code, passes on the new code): real proof.
      - **STILL PASSES**: shows nothing broke, but does not prove the change works. Offer to write a test that fails on the old code. Never call the fix proven.
