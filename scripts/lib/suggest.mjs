@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { git, listFiles, isTestFile } from './git.mjs';
-import { phpProject, nodeInstall } from './packages.mjs';
+import { phpProject, phpSetup, nodeInstall } from './packages.mjs';
 
 // Files that are tests you can run (not helpers or fixtures that live next to them).
 const RUNNABLE = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]*\.py$|_test\.(go|py)$|_spec\.rb$|Tests?\.(java|cs|kt)$|Test\.php$/;
@@ -208,6 +208,73 @@ function serverPages(s, ch) {
   return [...routes].sort();
 }
 
+/** A Laravel app runs on PHP's own server: { command, port }, or null. */
+export function laravelServer(root) {
+  if (!phpProject(root)?.laravel) return null;
+  return { command: 'php artisan serve --host=127.0.0.1 --port=8000', port: 8000, tool: 'laravel' };
+}
+
+/** The simple GET pages in a routes/web.php: { uri, view, controller }. Pages with a {parameter} are left out. */
+export function laravelRoutes(text) {
+  const routes = [];
+  for (const part of String(text ?? '').split(/(?=Route::)/)) {
+    const m = /^Route::(get|view)\(\s*['"]([^'"]*)['"]\s*,\s*([\s\S]*)/.exec(part);
+    if (!m || m[2].includes('{')) continue;
+    const view = (m[1] === 'view' ? /^['"]([\w./-]+)['"]/ : /\bview\(\s*['"]([\w./-]+)['"]/).exec(m[3])?.[1] ?? null;
+    const controller = (/^\[\s*\\?([\w\\]+)::class/.exec(m[3]) ?? /^['"]([\w\\]+)@\w+['"]/.exec(m[3]))?.[1].split('\\').pop() ?? null;
+    routes.push({ uri: `/${m[2].replace(/^\/+|\/+$/g, '')}`, view, controller });
+  }
+  return routes;
+}
+
+// Laravel files that can change how a page looks.
+const LARAVEL_LOOK = /^(resources\/(views|css|js|sass|scss)\/|public\/|lang\/|routes\/web\.php$|app\/Http\/Controllers\/|app\/View\/|app\/Livewire\/|(tailwind|vite)\.config\.)/;
+
+/**
+ * The pages of a Laravel app this change can make look different, or null when it changes none. A changed view or
+ * controller gives the pages that use it, a new route its page, and anything else (a layout, a component, the
+ * styles) the home page.
+ */
+export function laravelPages(root, ch) {
+  const changed = ch.files.filter((f) => f.status !== 'D' && !isTestFile(f.path) && LARAVEL_LOOK.test(f.path)).map((f) => f.path);
+  if (!changed.length) return null;
+  const read = (sha) => {
+    const r = git(root, ['show', `${sha}:routes/web.php`], { allowFail: true });
+    return r.code === 0 ? laravelRoutes(r.out) : [];
+  };
+  const routes = read(ch.headSha);
+  const before = new Set(read(ch.baseSha).map((r) => r.uri));
+  const pages = new Set();
+  const explained = new Set();
+  for (const r of routes) {
+    const viewFile = r.view && `resources/views/${r.view.replace(/\./g, '/')}.blade.php`;
+    const controllerFile = r.controller && changed.find((f) => f.startsWith('app/Http/Controllers/') && posix.basename(f) === `${r.controller}.php`);
+    if (viewFile && changed.includes(viewFile)) explained.add(viewFile);
+    if (controllerFile) explained.add(controllerFile);
+    if (explained.has(viewFile) || controllerFile || !before.has(r.uri)) pages.add(r.uri);
+  }
+  if (changed.some((f) => !explained.has(f))) pages.add('/');
+  return [...pages].sort();
+}
+
+/**
+ * How each copy of a Laravel app gets ready to show its pages: the project's setup (Composer, .env, key), its styles
+ * and scripts built when it has a build script, and its database tables.
+ */
+function laravelSetup(root, link, setup, committed) {
+  const php = phpProject(root);
+  let scripts = {};
+  try {
+    scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts ?? {};
+  } catch {}
+  const node = nodeInstall(root, { committed });
+  const build = node && !node.pnp && scripts.build ? `${node.copy} && npm run build` : null;
+  return {
+    link: build ? [].concat(link).filter((l) => l !== 'node_modules') : [].concat(link),
+    setup: [setup ?? phpSetup(php), build, 'php artisan migrate --force --no-interaction'].filter(Boolean).join(' && '),
+  };
+}
+
 // "auto" photographs every page a change can make look different, up to MAX_AUTO_PAGES. Phone-size pictures
 // too when there are no more than PHONE_UP_TO pages, so a change to 100 pages still finishes in a few minutes.
 export const MAX_AUTO_PAGES = 100;
@@ -222,15 +289,25 @@ export const PHONE_UP_TO = 10;
  * link and setup are the project's settings.
  */
 export function shotPlan(setting, root, ch, { link = [], setup, servers = true } = {}) {
+  // The copies hold only what is committed: a lock file the pipeline just wrote is not there.
+  const committed = () => (ch ? new Set(listFiles(root, ch.headSha)) : undefined);
   // A dev server follows a linked node_modules back to the project folder: Next.js refuses it, and Vite would
   // write its cache there. So each copy installs its own packages, unless the entry says how itself.
   const ownPackages = (shot) => {
-    const install = shot.serve && shot.link === undefined && shot.setup === undefined ? nodeInstall(root)?.copy : null;
+    const install = shot.serve && shot.link === undefined && shot.setup === undefined ? nodeInstall(root, { committed: committed() })?.copy : null;
     if (!install || ![].concat(link).includes('node_modules')) return shot;
     return { ...shot, link: [].concat(link).filter((l) => l !== 'node_modules'), setup: [install, setup].filter(Boolean).join(' && ') };
   };
   if (setting === false) return { list: [], off: true };
   if (setting !== 'auto') return { list: [].concat(setting ?? []).map(ownPackages) };
+  const laravel = servers ? laravelServer(root) : null;
+  if (laravel) {
+    const all = laravelPages(root, ch);
+    if (!all) return { list: [], noPage: true };
+    const pages = all.slice(0, MAX_AUTO_PAGES);
+    const shot = { serve: laravel.command, port: laravel.port, page: pages, phone: pages.length <= PHONE_UP_TO, ...laravelSetup(root, link, setup, committed()) };
+    return { list: [shot], more: all.length - pages.length };
+  }
   const s = suggestPages(root, ch);
   if (s?.serve && servers) {
     const all = serverPages(s, ch);

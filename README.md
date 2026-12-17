@@ -234,6 +234,7 @@ node proof-pr/scripts/proof-pr.mjs install
 - **Only the tests that matter:** `"test": "auto"` runs just the tests linked to the change, so even a 52-file pull request is checked in about a minute.
 - **Every affected page, found by itself:** pages the change edits, and every page that loads a changed CSS or JavaScript file. With many pages, the comment lists all of them in a table and shows pictures of the 10 biggest changes.
 - **Apps with their own server too:** a Vite, Next.js, Astro, Nuxt, Remix or Create React App project is started with its `npm run dev` in each copy of the code, which installs its own packages first (tested on new Vite and Next.js 16 apps). For Next.js, the pages the change draws are found from the changed files (`app/blog/page.tsx` is `/blog`). The home page is photographed too when shared styles or components change.
+- **Laravel pages too:** each copy is started with `php artisan serve`, after its styles are built (`npm run build`) and its database is made (`php artisan migrate`). The pages come from `routes/web.php`: a changed view or controller gives the pages that use it, a new route its new page, and a changed layout or stylesheet the home page.
 - **Fair pictures:** animations are turned off, the new page is photographed twice to ignore parts that change on every load (like live timings), and content that only moved down is not boxed.
 - **Rules beat opinions:** when the rules find something hard to undo, the note says so, whatever the AI wrote.
 
@@ -336,7 +337,7 @@ Keys with no stamp: save them under the service's usual name (`MISTRAL_API_KEY`,
 
 From then on, every pull request gets one comment by itself, updated on every push.
 
-`setup-ci` reads your project for the details. Packages are installed with the tool your lock file belongs to: npm, pnpm, Yarn or Bun. PHP projects get PHP and Composer, and `php artisan test` (Laravel), Pest or PHPUnit as the test command.
+`setup-ci` reads your project for the details. Packages are installed with the tool your lock file belongs to: npm, pnpm, Yarn or Bun. PHP projects get PHP and Composer, and `php artisan test` (Laravel), Pest or PHPUnit as the test command. Laravel apps get screenshots too.
 
 ### Step by step: GitHub
 
@@ -653,7 +654,7 @@ Everything is optional. `setup-ci` writes a good start.
 | `test` | `"auto"`, `"npm test"` | The proof. `"auto"` runs only the tests linked to the change. |
 | `setup` | `"npm ci"` | Runs in both copies of the code before the tests. For PHP projects `setup-ci` sets `composer install` (plus a `.env` and app key for Laravel). |
 | `link` | `["node_modules"]` | Folders reused in both copies, instead of installing twice. Not for PHP's `vendor`: each copy needs its own. |
-| `shots` | `"auto"` | `"auto"` (set by `setup-ci` when the project has web pages or runs on its own server, like Vite or Next.js): each pull request photographs the pages it can make look different, up to 100, phone size too for up to 10. `false`: no screenshots. Or a list of pages, like `[{ "page": "index.html", "root": "site", "phone": true }]`, with `serve` and `port` for apps with their own server. |
+| `shots` | `"auto"` | `"auto"` (set by `setup-ci` when the project has web pages or runs on its own server, like Vite, Next.js or Laravel): each pull request photographs the pages it can make look different, up to 100, phone size too for up to 10. `false`: no screenshots. Or a list of pages, like `[{ "page": "index.html", "root": "site", "phone": true }]`, with `serve` and `port` for apps with their own server. |
 | `ai` | `{ "quality": "best" }` | `service`, `model`, `url`, `quality` (`fast` or `best`), `auto` (`once`, `every-push`, `off`). |
 | `oneWay` | `[{ "path": "billing/**", "why": "moves real money" }]` | Your own hard-to-undo rules, on top of the built-in ones. |
 | `wide` | `[{ "path": "shared/**", "why": "used by every app" }]` | Files whose changes reach many places. |
@@ -693,6 +694,7 @@ The token stays in memory and goes only to that platform. If the project is publ
 - **No test is linked to the change.** Set `"test"` in `.proof-pr.json` to your test command, for example `"npm test"`.
 - **No screenshots.** The comment's Screenshots part says why, for example that no page changed. No Screenshots part at all? Set `"shots": "auto"` in `.proof-pr.json` and run `proof-pr setup-ci` again.
 - **An app with its own server is not photographed right.** proof-pr runs `npm run dev` (or `npm run start`) on the tool's usual port: 5173 for Vite, 4321 for Astro, 3000 for the others. If your app needs another command, port or page, set it yourself: `"shots": [{ "serve": "npm run dev -- --port 8080", "port": 8080, "page": "/shop" }]`.
+- **Laravel: "Could not take screenshots" with a database error.** Each copy makes its database from `.env.example`. With MySQL or PostgreSQL there, the pipeline has no database server to reach. Use SQLite in `.env.example` (Laravel's default), or set `"shots"` yourself with your own `setup`.
 - **Run proof-pr's own tests:** `npm test`. Screenshot tests are skipped without Chrome or Edge.
 
 </details>

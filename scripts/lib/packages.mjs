@@ -45,11 +45,12 @@ function yarnKind(root) {
  * has no packages. A project with package-lock.json keeps "npm ci".
  * Returns { tool, command, copy, pnp }: command is one shell line for the pipeline, copy only installs the packages
  * (for one more copy of the code, once the tool is there), and pnp is true for Yarn Plug'n'Play.
+ * committed: the files git has, for a copy of the code. A lock file the pipeline's own install just wrote is not in it.
  */
-export function nodeInstall(root) {
+export function nodeInstall(root, { committed } = {}) {
   const pkg = readJson(root, 'package.json');
   if (!pkg || !Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).length) return null;
-  const has = (f) => existsSync(join(root, f));
+  const has = (f) => (committed ? committed.has(f) : existsSync(join(root, f)));
   const field = packageManager(pkg);
   const pin = (name, fallback) => (field?.name === name ? `${name}@${field.version}` : `${name}@${fallback}`);
   const steps = (tool, ...lines) => ({ tool, command: lines.join(' && '), copy: lines.at(-1), pnp: false });

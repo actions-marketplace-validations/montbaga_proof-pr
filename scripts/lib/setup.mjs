@@ -3,7 +3,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { repoRoot, projectFiles, gitOk } from './git.mjs';
 import { CONFIG_FILE } from './config.mjs';
-import { detectRunner, hasWebPages, devServer } from './suggest.mjs';
+import { detectRunner, hasWebPages, devServer, laravelServer } from './suggest.mjs';
 import { detect } from './scm.mjs';
 import { aiAuto } from './plan.mjs';
 import { nodeInstall, phpProject, phpSetup, PHP_APT } from './packages.mjs';
@@ -498,12 +498,13 @@ export function setupCi(
   // PHP: each copy of the code (old and new) installs its own Composer packages before its tests.
   if (php && cfg.setup === undefined) cfg.setup = phpSetup(php);
   if (test) cfg.test = test;
-  // Screenshots: a project with web pages, or an app with its own server (Vite, Next.js, ...), gets "auto" (each pull
-  // request photographs the pages it can make look different). --page picks pages by hand (--phone: also at phone width), --no-shots turns them off.
+  // Screenshots: a project with web pages, or an app with its own server (Vite, Next.js, Laravel, ...), gets "auto"
+  // (each pull request photographs the pages it can make look different). --page picks pages by hand (--phone: also
+  // at phone width), --no-shots turns them off.
   const present = projectFiles(root).filter((f) => !f.startsWith(`${SKILL_DIR}/`));
   if (noShots) cfg.shots = false;
   else if (pages.length) cfg.shots = pages.map((page) => ({ page, ...(phone ? { phone: true } : {}) }));
-  else if (cfg.shots === undefined && (hasWebPages(present) || devServer(root))) cfg.shots = 'auto';
+  else if (cfg.shots === undefined && (hasWebPages(present) || devServer(root) || laravelServer(root))) cfg.shots = 'auto';
   if (!cfg.test) {
     const runner = detectRunner(root, present);
     // "auto": each pull request runs only the tests linked to its change, not the whole suite twice.
