@@ -514,7 +514,7 @@ Push a branch and open a pull request into `main`. In 2 to 5 minutes one comment
 
 Every push to a pull request gets checked, with an AI note. For Bitbucket Cloud (bitbucket.org) with Bitbucket Pipelines. About 5 minutes. The commands are the same in PowerShell, Terminal and Git Bash.
 
-> New in 1.1.0, and tested against the Bitbucket API. If something does not work for you, please [open an issue](https://github.com/montbaga/proof-pr/issues/new). Bitbucket Data Center (your own server) is not supported yet.
+> New in 1.1.0, and tested on a real Bitbucket Cloud repository with Bitbucket Pipelines. If something does not work for you, please [open an issue](https://github.com/montbaga/proof-pr/issues/new). Bitbucket Data Center (your own server) is not supported yet.
 
 **1 · Add `/proof-pr` to Claude Code** (optional)
 ```sh
