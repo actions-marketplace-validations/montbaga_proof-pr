@@ -443,6 +443,23 @@ test('setup-ci turns screenshots on by itself for a project with web pages, and 
   }
 });
 
+test('setup-ci works in a new repository with nothing committed yet, and sees the files that are there', () => {
+  const r = makeRepo();
+  try {
+    r.g('remote', 'add', 'origin', 'https://bitbucket.org/acme/widgets.git');
+    r.g('checkout', '-q', '--orphan', 'fresh');
+    r.g('rm', '-r', '-q', '--cached', '.');
+    r.write('site/index.html', '<!doctype html><h1>Hi</h1>\n');
+    r.write('go.mod', 'module example.com/widgets\n');
+    const res = setupCi(r.dir, { env: {} });
+    assert.equal(res.kind, 'bitbucket');
+    assert.equal(res.config.shots, 'auto', 'the page is not committed, but it is there');
+    assert.equal(res.config.test, 'auto', 'go.mod is not committed, but it is there');
+  } finally {
+    r.cleanup();
+  }
+});
+
 test('automatic screenshots: a pull request that changes no page says so, and takes no pictures', async () => {
   const r = makeRepo();
   try {
