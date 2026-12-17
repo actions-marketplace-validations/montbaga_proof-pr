@@ -40,12 +40,19 @@ const FAIL_LINES = [
 
 /** The names of the tests that failed, so reviewers do not have to dig through the output. */
 export function failingTests(output) {
+  const lines = output.split('\n').map((l) => l.replace(/\r$/, ''));
   const names = [];
-  for (const raw of output.split('\n')) {
+  for (const raw of lines) {
     for (const re of FAIL_LINES) {
-      const m = re.exec(raw.replace(/\r$/, ''));
+      const m = re.exec(raw);
       if (!m) continue;
-      const name = m[1].trim();
+      let name = m[1].trim();
+      // php artisan test cuts "Class > test name" to the terminal's width. The "⨯ test name" line has all of it.
+      const cut = /^(.+ > )(.+)…$/.exec(name);
+      if (cut) {
+        const full = lines.map((l) => /^\s*⨯ (.+?)(?:\s+[\d.]+m?s)?\s*$/.exec(l)?.[1]).find((t) => t?.startsWith(cut[2]));
+        if (full) name = cut[1] + full;
+      }
       if (name && !/^failing tests:?$/i.test(name) && !names.includes(name)) names.push(name);
       break;
     }

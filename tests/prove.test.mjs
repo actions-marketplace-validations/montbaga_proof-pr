@@ -131,6 +131,10 @@ test('failing test names are found in the output of common test tools', () => {
     // PHPUnit 12
     'There was 1 failure:',
     '1) Tests\\Unit\\CartTest::test_total with data set #0 (2, 3)',
+    // Laravel cuts long names to the terminal's width; the ⨯ line has the whole name.
+    '   FAIL  Tests\\Unit\\PriceTest',
+    '  ⨯ a ten percent discount takes ten percent off                                 0.02s',
+    '   FAILED  Tests\\Unit\\PriceTest > a ten percent discount takes ten percent of…   ',
   ].join('\n');
   assert.deepEqual(failingTests(out), [
     'the hero says hello',
@@ -141,6 +145,7 @@ test('failing test names are found in the output of common test tools', () => {
     'TestStore',
     'Tests\\Unit\\MathTest > two plus two',
     'Tests\\Unit\\CartTest::test_total',
+    'Tests\\Unit\\PriceTest > a ten percent discount takes ten percent off',
   ]);
 });
 
