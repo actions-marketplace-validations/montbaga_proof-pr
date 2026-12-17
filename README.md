@@ -128,6 +128,28 @@ Push a branch and open a pull request into `main`. In 2 to 5 minutes one comment
 | "Low risk", as an opinion | Rules find what is hard to undo: migrations, version bumps, deleted files |
 | A secret can slip in | Keys and tokens stop the post, and test output is cleaned |
 
+### How it compares
+
+proof-pr does not replace a review bot or a visual testing service. It adds the proof they leave out.
+
+| | Proof: the new test fails on the old code and passes on the new | Before and after screenshots | Works with no AI | Reviews the code line by line | Cost |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **proof-pr** | Yes | Yes, of the pages the change can affect, found by itself | Yes | No | Free and open source. The AI note uses your own key |
+| CodeRabbit | Not in its docs | Yes, with Verify, billed per use | No | Yes | Free for public repositories, otherwise per review |
+| GitHub Copilot code review | Not in its docs (it can run tests while it reviews) | Not in its docs | No | Yes | AI credits, about $0.25 to $10 a review |
+| PR-Agent | No | No | No | Yes | Free and open source, with your own AI key |
+| Percy, Chromatic, Argos | No | Yes, from screenshot calls in your tests or from Storybook | Yes | No | Free up to 5,000 screenshots a month, then from $100 a month |
+
+proof-pr runs on GitHub, GitLab, Azure DevOps, Bitbucket, Gitea and Forgejo. Of the tools above, only PR-Agent lists Gitea, and none lists Forgejo.
+
+Where the others do better:
+
+- CodeRabbit, Copilot and PR-Agent read every line and point out bugs, security holes and style problems. proof-pr does not review code, so use one of them next to it.
+- CodeRabbit Verify writes its own test scenarios from the change. proof-pr runs the tests your project has and the ones the pull request brings, so with no linked test there is no proof, and the comment says so.
+- Percy, Chromatic and Argos keep approved screenshots over time, cover several browsers and Storybook, and have a review screen. proof-pr compares one pull request with the code it goes into, in Chromium.
+
+<sub>Checked on each tool's own pages in December 2026. Prices and features change: if something here is out of date, please <a href="https://github.com/montbaga/proof-pr/issues/new">open an issue</a>.</sub>
+
 ---
 
 ## Install & uninstall
@@ -211,6 +233,7 @@ node proof-pr/scripts/proof-pr.mjs install
 - **Two copies of your code:** the old code and the pull request side by side in a temporary folder. The pull request's own test files are copied into the old code, so the new test runs against the old code. That is what makes it proof.
 - **Only the tests that matter:** `"test": "auto"` runs just the tests linked to the change, so even a 52-file pull request is checked in about a minute.
 - **Every affected page, found by itself:** pages the change edits, and every page that loads a changed CSS or JavaScript file. With many pages, the comment lists all of them in a table and shows pictures of the 10 biggest changes.
+- **Apps with their own server too:** a Vite, Next.js, Astro, Nuxt, Remix or Create React App project is started with its `npm run dev` in each copy of the code, which installs its own packages first (tested on new Vite and Next.js 16 apps). For Next.js, the pages the change draws are found from the changed files (`app/blog/page.tsx` is `/blog`). The home page is photographed too when shared styles or components change.
 - **Fair pictures:** animations are turned off, the new page is photographed twice to ignore parts that change on every load (like live timings), and content that only moved down is not boxed.
 - **Rules beat opinions:** when the rules find something hard to undo, the note says so, whatever the AI wrote.
 
@@ -312,6 +335,8 @@ Keys with no stamp: save them under the service's usual name (`MISTRAL_API_KEY`,
 3. Do the one-time step for your platform below. Add an AI key only if you want the AI note.
 
 From then on, every pull request gets one comment by itself, updated on every push.
+
+`setup-ci` reads your project for the details. Packages are installed with the tool your lock file belongs to: npm, pnpm, Yarn or Bun. PHP projects get PHP and Composer, and `php artisan test` (Laravel), Pest or PHPUnit as the test command.
 
 ### Step by step: GitHub
 
@@ -626,9 +651,9 @@ Everything is optional. `setup-ci` writes a good start.
 | Key | Example | Meaning |
 | :--- | :--- | :--- |
 | `test` | `"auto"`, `"npm test"` | The proof. `"auto"` runs only the tests linked to the change. |
-| `setup` | `"npm ci"` | Runs in both copies of the code before the tests. |
-| `link` | `["node_modules"]` | Folders reused in both copies, instead of installing twice. |
-| `shots` | `"auto"` | `"auto"` (set by `setup-ci` when the project has web pages): each pull request photographs the pages it can make look different, up to 100, phone size too for up to 10. `false`: no screenshots. Or a list of pages, like `[{ "page": "index.html", "root": "site", "phone": true }]`, with `serve` and `port` for apps with their own server. |
+| `setup` | `"npm ci"` | Runs in both copies of the code before the tests. For PHP projects `setup-ci` sets `composer install` (plus a `.env` and app key for Laravel). |
+| `link` | `["node_modules"]` | Folders reused in both copies, instead of installing twice. Not for PHP's `vendor`: each copy needs its own. |
+| `shots` | `"auto"` | `"auto"` (set by `setup-ci` when the project has web pages or runs on its own server, like Vite or Next.js): each pull request photographs the pages it can make look different, up to 100, phone size too for up to 10. `false`: no screenshots. Or a list of pages, like `[{ "page": "index.html", "root": "site", "phone": true }]`, with `serve` and `port` for apps with their own server. |
 | `ai` | `{ "quality": "best" }` | `service`, `model`, `url`, `quality` (`fast` or `best`), `auto` (`once`, `every-push`, `off`). |
 | `oneWay` | `[{ "path": "billing/**", "why": "moves real money" }]` | Your own hard-to-undo rules, on top of the built-in ones. |
 | `wide` | `[{ "path": "shared/**", "why": "used by every app" }]` | Files whose changes reach many places. |
@@ -663,9 +688,11 @@ The token stays in memory and goes only to that platform. If the project is publ
 - **Gitea: the jobs run, but no comment appears.** In **Settings → Actions → General**, the **Maximum Token Permissions** must allow **Write** for Issues and Pull Requests.
 - **Gitea or Forgejo: "Screenshots could not be uploaded".** The pictures are attachments, so the server must allow them: in `app.ini`, `[attachment]` must have `ENABLED = true` and `ALLOWED_TYPES` must include `.png` (both are the default). With "413", a proxy in front of the server limits the upload size: raise it, for example `client_max_body_size` in nginx.
 - **Bitbucket cannot post the comment.** Check that `PROOF_PR_BITBUCKET_TOKEN` is a secured repository variable, and that the token has **Pull requests: Write** (and **Repositories: Write** for screenshots).
-- **Gitea, Forgejo or Bitbucket: the tests fail with "php: not found" (or another missing tool).** The jobs run in the `node:22-bookworm` image, which has Node but not PHP, Python or Java. Change `container:` (Gitea, Forgejo) or `image:` (Bitbucket) to a Debian or Ubuntu image that has your language and Node 18 or newer.
+- **GitLab, Gitea, Forgejo or Bitbucket: the tests fail with "python: not found" (or another missing tool).** The jobs run in the `node:22-bookworm` image (`node:22-trixie` with PHP added, for PHP projects), which has Node but not Python, Java or Go. Change `image:` (GitLab, Bitbucket) or `container:` (Gitea, Forgejo) to a Debian or Ubuntu image that has your language and Node 18 or newer.
+- **Yarn Plug'n'Play.** Not supported yet. Add `nodeLinker: node-modules` to `.yarnrc.yml`.
 - **No test is linked to the change.** Set `"test"` in `.proof-pr.json` to your test command, for example `"npm test"`.
-- **No screenshots.** The comment's Screenshots part says why: no page changed, or the app runs on its own server (then set `serve` and `port`, as it shows). No Screenshots part at all? Set `"shots": "auto"` in `.proof-pr.json` and run `proof-pr setup-ci` again.
+- **No screenshots.** The comment's Screenshots part says why, for example that no page changed. No Screenshots part at all? Set `"shots": "auto"` in `.proof-pr.json` and run `proof-pr setup-ci` again.
+- **An app with its own server is not photographed right.** proof-pr runs `npm run dev` (or `npm run start`) on the tool's usual port: 5173 for Vite, 4321 for Astro, 3000 for the others. If your app needs another command, port or page, set it yourself: `"shots": [{ "serve": "npm run dev -- --port 8080", "port": 8080, "page": "/shop" }]`.
 - **Run proof-pr's own tests:** `npm test`. Screenshot tests are skipped without Chrome or Edge.
 
 </details>
@@ -694,7 +721,7 @@ The token stays in memory and goes only to that platform. If the project is publ
 
 <br><br>
 
-**proof-pr `v1.1.0`** · Built by [**Monty Bagati**](https://www.linkedin.com/in/monty-bagati-90454626/)  
+**proof-pr `v1.2.0`** · Built by [**Monty Bagati**](https://www.linkedin.com/in/monty-bagati-90454626/)  
 <sub>Apache License 2.0 · Copyright 2026 Monty Bagati</sub>
 
 </div>
