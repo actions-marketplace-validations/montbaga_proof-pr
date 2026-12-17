@@ -463,7 +463,7 @@ Push a branch and open a pull request into `main`. In 2 to 5 minutes one closed 
 
 Every push to a pull request gets checked, with an AI note. Works on your own Gitea or Forgejo server and on Codeberg. About 5 minutes. The commands are the same in PowerShell, Terminal and Git Bash.
 
-> New in 1.1.0, and tested on real Gitea 1.27 and Forgejo 17 servers with their own Actions runners. If something does not work on your server, please [open an issue](https://github.com/montbaga/proof-pr/issues/new).
+> New in 1.1.0, and tested on real Gitea 1.27 and Forgejo 17 servers with their own Actions runners (not yet on Codeberg). If something does not work on your server, please [open an issue](https://github.com/montbaga/proof-pr/issues/new).
 
 **1 · Add `/proof-pr` to Claude Code** (optional)
 ```sh
@@ -482,7 +482,7 @@ git pull
 ```sh
 npx @montbaga/proof-pr setup-ci --platform gitea
 ```
-It writes `.proof-pr.json`, `.claude/skills/proof-pr`, and `.gitea/workflows/proof-pr.yml`. Forgejo reads that folder too. If your repository already has a `.forgejo/workflows` folder, move the file there: Forgejo reads only the first workflow folder it finds.
+It writes `.proof-pr.json`, `.claude/skills/proof-pr`, and `.gitea/workflows/proof-pr.yml`. Forgejo reads that folder too. If your repository already has a `.forgejo/workflows` folder, move the file there: Forgejo reads only the first workflow folder it finds. Screenshots are automatic, as on GitHub.
 
 **4 · Commit and push**
 ```sh
@@ -494,17 +494,19 @@ git push
 
 **5 · Check Actions and the runner**
 
-- In the repository's **Settings**, turn on **Actions** (Gitea: under **Advanced settings**; Forgejo: under **Units**).
+- Actions is on for new repositories. If your repository has no **Actions** tab, turn it on: Gitea: **Settings → Actions → General → Enable Repository Actions** (older Gitea: **Settings → Advanced Settings → Actions**). Forgejo: **Settings → Units → Overview → Actions**.
 - The jobs ask for a runner with the label `ubuntu-latest` and run in the `node:22-bookworm` container, so the runner needs Docker. If your runners use another label, change `runs-on` in the workflow file.
 - Posting uses the run's own token, so there is no token to add.
 
 **6 · Add your AI key** (skip it for no AI)
 
-In the repository: **Settings → Actions → Secrets → Add secret**. Name: `PROOF_PR_AI_KEY`. Value: your key from any AI service.
+In the repository: **Settings → Actions → Secrets → Add secret** (or open `<your repository's address>/settings/actions/secrets`). Name: `PROOF_PR_AI_KEY`. Value: your key from any AI service. Click **Add secret**.
 
 **7 · Open a pull request**
 
-Push a branch and open a pull request into `main`. In 2 to 5 minutes one comment appears: the AI note on top, Proof, Screenshots and Risk below. Every new push updates that same comment. Comment `/proof-pr` for a new AI note (this works once the workflow is on your default branch).
+Push a branch and open a pull request into `main`. In 2 to 5 minutes one comment appears: the AI note on top, Proof, Screenshots and Risk below. Every new push updates that same comment. Comment `/proof-pr` for a new AI note (this works once the workflow is on your default branch, for anyone who can write to the repository).
+
+> The pictures are attached to proof-pr's comment, so Gitea and Forgejo also list them as files under it.
 
 > Pull requests opened before step 4 do not have proof-pr on their branch yet: merge or rebase `main` into that branch first.
 
@@ -533,7 +535,7 @@ git pull
 ```sh
 npx @montbaga/proof-pr setup-ci
 ```
-It writes `.proof-pr.json`, `.claude/skills/proof-pr`, and `bitbucket-pipelines.yml`. If you already have a `bitbucket-pipelines.yml`, it is not changed: proof-pr writes `bitbucket-pipelines.proof-pr.yml` instead. Copy its `pull-requests` and `custom` parts into your file, then delete it.
+It writes `.proof-pr.json`, `.claude/skills/proof-pr`, and `bitbucket-pipelines.yml`. If you already have a `bitbucket-pipelines.yml`, it is not changed: proof-pr writes `bitbucket-pipelines.proof-pr.yml` instead. Copy its `pull-requests` and `custom` parts into your file, then delete it. Screenshots are automatic, as on GitHub.
 
 **4 · Commit and push**
 ```sh
@@ -563,6 +565,8 @@ In **Repository settings → Pipelines → Repository variables**, add `PROOF_PR
 Push a branch and open a pull request into `main`. In 2 to 5 minutes one comment appears: the AI note on top, Proof, Screenshots and Risk below. Every new push updates that same comment. For a new AI note later: **Pipelines → Run pipeline**, pick the pull request's branch and `custom: proof-pr-note`, enter the pull request's number as `PR_ID`, and click **Run**.
 
 > Pull requests opened before step 4 do not have proof-pr on their branch yet: merge `main` into that branch first.
+
+> Each run uses Bitbucket build minutes: about 1 to 2 minutes for the checks, and a few more when the AI writes a note. The Free plan has 50 minutes a month.
 
 <details>
 <summary><b>What the comment looks like</b></summary>
@@ -642,7 +646,7 @@ The built-in rules cover database migrations, SQL, CI workflow files, cloud setu
 - **GitLab:** `PROOF_PR_GITLAB_TOKEN`, `GITLAB_TOKEN`, the `glab` tool, then git's saved login (`PROOF_PR_GITLAB_URL` for your own server). Pictures are uploaded to the project.
 - **Azure DevOps:** `PROOF_PR_AZURE_TOKEN` (a personal access token with Code: Read & write), `AZURE_DEVOPS_EXT_PAT`, then git's saved login. Pictures are attached to the pull request.
 - **Gitea and Forgejo:** `PROOF_PR_GITEA_TOKEN` (an access token with the scopes `write:issue` and `read:repository`), `GITEA_TOKEN`, `FORGEJO_TOKEN`, then git's saved login. Codeberg is found by itself; on your own server set `PROOF_PR_PLATFORM=gitea` (and `PROOF_PR_GITEA_URL` if the server's address is not the one in your remote). Pictures are attached to proof-pr's own comment, so nothing is written to your repository.
-- **Bitbucket:** `PROOF_PR_BITBUCKET_TOKEN` (an access token with Pull requests: Write; for a personal API token, also set `PROOF_PR_BITBUCKET_EMAIL` to your Atlassian email). Pictures go on a separate `proof-pr-assets` branch.
+- **Bitbucket:** `PROOF_PR_BITBUCKET_TOKEN` (an access token with Pull requests: Write, plus Repositories: Write for screenshots; for a personal API token, also set `PROOF_PR_BITBUCKET_EMAIL` to your Atlassian email). Pictures go on a separate `proof-pr-assets` branch.
 
 The token stays in memory and goes only to that platform. If the project is public, the pictures are public too.
 
@@ -652,10 +656,11 @@ The token stays in memory and goes only to that platform. If the project is publ
 <summary><b>Troubleshooting</b></summary>
 
 - **"The AI could not write a note this time".** The reason is in the same sentence. "No quota or credit left" means the AI key ran out: add credit, wait for the quota to reset, or use another key.
-- **`/proof-pr` on GitHub does nothing.** The workflow file must be on your main branch first.
+- **`/proof-pr` on GitHub, Gitea or Forgejo does nothing.** The workflow file must be on your main branch first, and the person who comments must be able to write to the repository.
 - **GitLab cannot post the comment.** Check that `PROOF_PR_GITLAB_TOKEN` exists, has the `api` scope, and is not protected.
 - **Azure DevOps runs, but no comment appears.** Give the project's Build Service the permission **Contribute to pull requests**.
 - **Gitea or Forgejo: the jobs never start.** Check that Actions is on for the repository, and that a runner with the `ubuntu-latest` label can run Docker containers.
+- **Gitea: the jobs run, but no comment appears.** In **Settings → Actions → General**, the **Maximum Token Permissions** must allow **Write** for Issues and Pull Requests.
 - **Gitea or Forgejo: "Screenshots could not be uploaded".** The pictures are attachments, so the server must allow them: in `app.ini`, `[attachment]` must have `ENABLED = true` and `ALLOWED_TYPES` must include `.png` (both are the default). With "413", a proxy in front of the server limits the upload size: raise it, for example `client_max_body_size` in nginx.
 - **Bitbucket cannot post the comment.** Check that `PROOF_PR_BITBUCKET_TOKEN` is a secured repository variable, and that the token has **Pull requests: Write** (and **Repositories: Write** for screenshots).
 - **Gitea, Forgejo or Bitbucket: the tests fail with "php: not found" (or another missing tool).** The jobs run in the `node:22-bookworm` image, which has Node but not PHP, Python or Java. Change `container:` (Gitea, Forgejo) or `image:` (Bitbucket) to a Debian or Ubuntu image that has your language and Node 18 or newer.
