@@ -1,9 +1,9 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/hero-light.svg">
-  <img src="docs/images/hero-dark.svg" alt="proof-pr: every pull request, proven" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/hero-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/hero-light.svg">
+  <img src="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/hero-dark.svg" alt="proof-pr: every pull request, proven" width="100%">
 </picture>
 
 <br><br>
@@ -18,9 +18,9 @@
 
 <br>
 
-<a href="https://github.com/montbaga/proof-pr/tags"><img alt="Version" src="https://img.shields.io/github/v/tag/montbaga/proof-pr?label=version&color=ff7b3b&labelColor=0f181c"></a>
+<a href="https://www.npmjs.com/package/@montbaga/proof-pr"><img alt="npm" src="https://img.shields.io/npm/v/@montbaga/proof-pr?label=npm&color=ff7b3b&labelColor=0f181c"></a>
 <a href="https://github.com/montbaga/proof-pr/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/montbaga/proof-pr/ci.yml?branch=main&label=CI&labelColor=0f181c"></a>
-<a href="LICENSE.md"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-3dd98f?labelColor=0f181c"></a>
+<a href="https://github.com/montbaga/proof-pr/blob/main/LICENSE.md"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-3dd98f?labelColor=0f181c"></a>
 <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-0-3dd98f?labelColor=0f181c">
 <a href="https://github.com/montbaga/proof-pr/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/montbaga/proof-pr.svg?color=ece6da&labelColor=0f181c"></a>
 <a href="#lets-talk"><img alt="Say hello to Monty Bagati" src="https://img.shields.io/badge/say_hello-Monty_Bagati-ffc857?labelColor=17272e"></a>
@@ -39,9 +39,9 @@
 ## See it in action
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/showcase-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/showcase-light.png">
-  <img src="docs/images/showcase-dark.png" alt="A real proof-pr comment: the AI note, the proof table, before and after screenshots, and the change boxed in red" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/showcase-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/showcase-light.png">
+  <img src="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/showcase-dark.png" alt="A real proof-pr comment: the AI note, the proof table, before and after screenshots, and the change boxed in red" width="100%">
 </picture>
 
 <br>
@@ -73,7 +73,7 @@ On GitLab or Azure DevOps? Jump to [Step by step: GitLab](#step-by-step-gitlab) 
 
 **1 · Add `/proof-pr` to Claude Code** (optional)
 ```sh
-npx github:montbaga/proof-pr install
+npx @montbaga/proof-pr install
 ```
 Close and reopen Claude Code.
 
@@ -86,7 +86,7 @@ git pull
 
 **3 · Set up proof-pr**
 ```sh
-npx github:montbaga/proof-pr setup-ci
+npx @montbaga/proof-pr setup-ci
 ```
 Screenshots are automatic. On each pull request, proof-pr finds every page the change can make look different (pages it edits, and pages that load a changed CSS or JavaScript file) and photographs them before and after: 1 page or 100. No page affected, no screenshots.
 
@@ -113,9 +113,9 @@ Push a branch and open a pull request into `main`. In 2 to 5 minutes one comment
 ## Why this exists
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/pillars-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/pillars-light.svg">
-  <img src="docs/images/pillars-dark.svg" alt="Five pillars: real proof, before and after, risk by rules, any AI or none, one comment" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/pillars-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/pillars-light.svg">
+  <img src="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/pillars-dark.svg" alt="Five pillars: real proof, before and after, risk by rules, any AI or none, one comment" width="100%">
 </picture>
 
 <br>
@@ -138,12 +138,12 @@ You need **Node 18+** and **git**. Screenshots also need **Node 22+** and **Chro
 <tr>
 <td width="33.3%" valign="top">
   <strong>1 · Claude Code skill</strong><br><br>
-  <code>npx github:montbaga/proof-pr install</code><br><br>
+  <code>npx @montbaga/proof-pr install</code><br><br>
   Then start a new Claude Code session, open your project, and type <code>/proof-pr</code>.
 </td>
 <td width="33.3%" valign="top">
   <strong>2 · Command line</strong><br><br>
-  <code>npm install -g github:montbaga/proof-pr</code><br><br>
+  <code>npm install -g @montbaga/proof-pr</code><br><br>
   Then run <code>proof-pr</code> in any project. No coding agent needed.
 </td>
 <td width="33.3%" valign="top">
@@ -154,24 +154,26 @@ You need **Node 18+** and **git**. Screenshots also need **Node 22+** and **Chro
 </tr>
 </table>
 
-> **Why `github:`?** proof-pr is installed straight from this GitHub repository. It is not published on npm, so `npx` and `npm` fetch it from here.
+> **Type the `@montbaga/` part.** The package is [`@montbaga/proof-pr`](https://www.npmjs.com/package/@montbaga/proof-pr). The plain name `proof-pr` on npm is a different tool.
 
 <details>
 <summary><b>All install and uninstall commands, and what goes where</b></summary>
 
 #### Claude Code skill
 ```sh
-npx github:montbaga/proof-pr install      # copies the skill to ~/.claude/skills/proof-pr
-npx github:montbaga/proof-pr uninstall    # removes it again
+npx @montbaga/proof-pr install      # copies the skill to ~/.claude/skills/proof-pr
+npx @montbaga/proof-pr uninstall    # removes it again
 ```
-Run `install` again at any time to update.
+To update, run `npx @montbaga/proof-pr@latest install`.
 
 #### Command line
 ```sh
-npm install -g github:montbaga/proof-pr   # adds the proof-pr command
-npm uninstall -g proof-pr
+npm install -g @montbaga/proof-pr     # adds the proof-pr command
+npm uninstall -g @montbaga/proof-pr
 ```
-No global install? Put `npx github:montbaga/proof-pr` in front of any command, for example `npx github:montbaga/proof-pr info`.
+No global install? Put `npx @montbaga/proof-pr` in front of any command, for example `npx @montbaga/proof-pr info`.
+
+Installed it from GitHub before 1.0.9? Remove that copy first: `npm uninstall -g proof-pr`.
 
 #### From a copy of this repo
 ```sh
@@ -197,9 +199,9 @@ node proof-pr/scripts/proof-pr.mjs install
 ## Under the hood
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/flow-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/flow-light.svg">
-  <img src="docs/images/flow-dark.svg" alt="From push to one comment: pull request, two copies of the code, proof-pr checks, then proof, screenshots and an optional AI note" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/flow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/flow-light.svg">
+  <img src="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/flow-dark.svg" alt="From push to one comment: pull request, two copies of the code, proof-pr checks, then proof, screenshots and an optional AI note" width="100%">
 </picture>
 
 <br>
@@ -227,9 +229,9 @@ node proof-pr/scripts/proof-pr.mjs install
 ## With AI or without
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ai-modes-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/ai-modes-light.svg">
-  <img src="docs/images/ai-modes-dark.svg" alt="Three ways to write the note: no AI, Claude Code, or your own AI key" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/ai-modes-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/ai-modes-light.svg">
+  <img src="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/ai-modes-dark.svg" alt="Three ways to write the note: no AI, Claude Code, or your own AI key" width="100%">
 </picture>
 
 <br>
@@ -296,9 +298,9 @@ Keys with no stamp: save them under the service's usual name (`MISTRAL_API_KEY`,
 ## For your team
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/platforms-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/platforms-light.svg">
-  <img src="docs/images/platforms-dark.svg" alt="One setup command for GitHub, GitLab and Azure DevOps" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/platforms-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/platforms-light.svg">
+  <img src="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/platforms-dark.svg" alt="One setup command for GitHub, GitLab and Azure DevOps" width="100%">
 </picture>
 
 <br>
@@ -324,7 +326,7 @@ Every push to a merge request gets checked, with an AI note. About 5 minutes. Th
 
 **1 · Add `/proof-pr` to Claude Code** (optional)
 ```sh
-npx github:montbaga/proof-pr install
+npx @montbaga/proof-pr install
 ```
 Close and reopen Claude Code.
 
@@ -337,7 +339,7 @@ git pull
 
 **3 · Set up proof-pr**
 ```sh
-npx github:montbaga/proof-pr setup-ci
+npx @montbaga/proof-pr setup-ci
 ```
 It writes `.proof-pr.json`, `.claude/skills/proof-pr`, and `.gitlab/proof-pr.gitlab-ci.yml`. If your project has no `.gitlab-ci.yml` yet, it creates one too. If you already have `.gitlab-ci.yml`, add the two `include:` lines that `setup-ci` prints at the top of your file (and if your pipeline has custom stages without `test`, change `stage: test` in `.gitlab/proof-pr.gitlab-ci.yml` to match one of yours).
 
@@ -383,7 +385,7 @@ Every push to a pull request gets checked, with an AI note. About 5 to 8 minutes
 
 **1 · Add `/proof-pr` to Claude Code** (optional)
 ```sh
-npx github:montbaga/proof-pr install
+npx @montbaga/proof-pr install
 ```
 Close and reopen Claude Code.
 
@@ -396,13 +398,13 @@ git pull
 
 **3 · Set up proof-pr**
 ```sh
-npx github:montbaga/proof-pr setup-ci
+npx @montbaga/proof-pr setup-ci
 ```
 It writes `.proof-pr.json`, `.claude/skills/proof-pr`, `.azure-pipelines/proof-pr.yml` (automatic checks and AI note), and `.azure-pipelines/proof-pr-note.yml` (a new AI note on request).
 
 If you prefer keeping your AI key in a shared Azure variable group instead of on each pipeline, run this instead:
 ```sh
-npx github:montbaga/proof-pr setup-ci --variable-group proof-pr
+npx @montbaga/proof-pr setup-ci --variable-group proof-pr
 ```
 
 **4 · Commit and push**
@@ -555,9 +557,9 @@ The token stays in memory and goes only to that platform. If the project is publ
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/contact-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/contact-light.svg">
-  <img src="docs/images/contact-dark.svg" alt="Direct line to Monty Bagati: setup help, custom risk rules, feedback" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/contact-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/contact-light.svg">
+  <img src="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/contact-dark.svg" alt="Direct line to Monty Bagati: setup help, custom risk rules, feedback" width="100%">
 </picture>
 
 <br><br>
@@ -572,7 +574,7 @@ The token stays in memory and goes only to that platform. If the project is publ
 
 <br><br>
 
-**proof-pr `v1.0.8`** · Built by [**Monty Bagati**](https://www.linkedin.com/in/monty-bagati-90454626/)  
+**proof-pr `v1.0.9`** · Built by [**Monty Bagati**](https://www.linkedin.com/in/monty-bagati-90454626/)  
 <sub>Apache License 2.0 · Copyright 2026 Monty Bagati</sub>
 
 </div>
