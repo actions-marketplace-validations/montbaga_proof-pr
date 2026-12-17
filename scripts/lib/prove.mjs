@@ -10,10 +10,10 @@ import { suggestTests } from './suggest.mjs';
 // When the old code fails only because a file, function or tool is missing, it is weaker proof:
 // it shows the old code lacked something, not that it gave a wrong result.
 const MISSING_FILE =
-  /Cannot find module|ERR_MODULE_NOT_FOUND|Could not resolve|ModuleNotFoundError|No module named|ImportError|cannot import name|does not provide an export named|is not exported|ENOENT|No such file or directory|is not recognized as an internal or external command|command not found/i;
-const WRONG_RESULT = /\b(AssertionError|ERR_ASSERTION|Expected values to be|expected .+ to (equal|be|match))\b/i;
+  /Cannot find module|ERR_MODULE_NOT_FOUND|Could not resolve|ModuleNotFoundError|No module named|ImportError|cannot import name|does not provide an export named|is not exported|ENOENT|No such file or directory|is not recognized as an internal or external command|command not found|Class "[^"]+" not found|Call to undefined (?:method|function)|Failed opening required/i;
+const WRONG_RESULT = /\b(AssertionError|ERR_ASSERTION|Expected values to be|expected .+ to (equal|be|match)|Failed asserting)\b/i;
 const FAIL_START =
-  /^(?:\s*(?:not ok \d+\b|[✖✕×] (?!failing tests)|FAILED \S|--- FAIL: )|.*(?:AssertionError|Error \[ERR_|Cannot find module|ModuleNotFoundError|ImportError|SyntaxError|TypeError|ReferenceError))/;
+  /^(?:\s*(?:not ok \d+\b|[✖✕×⨯] (?!failing tests)|FAILED\s+\S|--- FAIL: |There (?:was|were) \d+ (?:failure|error)|\d+\) \S+::)|.*(?:AssertionError|Error \[ERR_|Cannot find module|ModuleNotFoundError|ImportError|SyntaxError|TypeError|ReferenceError))/;
 
 const VERDICTS = {
   fixed: ['FIXED', 'The test fails on the old code and passes with this PR.'],
@@ -34,6 +34,8 @@ const FAIL_LINES = [
   /^\s*[✕×] (.+?)(?: \(\d+(?:\.\d+)? ?m?s\))?$/, // jest, vitest
   /^FAILED (\S+)/, // pytest
   /^--- FAIL: (\S+)/, // go test
+  /^\s+FAILED\s+(\S.*?)\s*$/, // php artisan test (Laravel), Pest
+  /^\d+\) (\S+::\S+)/, // PHPUnit
 ];
 
 /** The names of the tests that failed, so reviewers do not have to dig through the output. */

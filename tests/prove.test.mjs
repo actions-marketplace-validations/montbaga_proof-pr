@@ -124,6 +124,13 @@ test('failing test names are found in the output of common test tools', () => {
     'FAILED tests/test_api.py::test_login - AssertionError',
     '--- FAIL: TestStore (0.00s)',
     'ok 4 - this one passed',
+    // php artisan test (Laravel) and Pest, as printed by Laravel 13, colours removed
+    '   FAIL  Tests\\Unit\\MathTest',
+    '  ⨯ two plus two',
+    '   FAILED  Tests\\Unit\\MathTest > two plus two                                   ',
+    // PHPUnit 12
+    'There was 1 failure:',
+    '1) Tests\\Unit\\CartTest::test_total with data set #0 (2, 3)',
   ].join('\n');
   assert.deepEqual(failingTests(out), [
     'the hero says hello',
@@ -132,6 +139,8 @@ test('failing test names are found in the output of common test tools', () => {
     'renders the card',
     'tests/test_api.py::test_login',
     'TestStore',
+    'Tests\\Unit\\MathTest > two plus two',
+    'Tests\\Unit\\CartTest::test_total',
   ]);
 });
 

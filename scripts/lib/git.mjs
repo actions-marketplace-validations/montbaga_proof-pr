@@ -62,7 +62,8 @@ export function isTestFile(path) {
     /\.(test|spec)\.[a-z0-9]+$/i.test(path) ||
     /(^|\/)test_[^/]*\.py$/.test(path) ||
     /_test\.(go|py|rb)$/.test(path) ||
-    /Tests?\.(java|cs|kt)$/.test(path)
+    /Tests?\.(java|cs|kt)$/.test(path) ||
+    /Test\.php$/.test(path)
   );
 }
 

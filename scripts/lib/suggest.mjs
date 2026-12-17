@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { git, listFiles, isTestFile } from './git.mjs';
+import { phpProject } from './packages.mjs';
 
 // Files that are tests you can run (not helpers or fixtures that live next to them).
-const RUNNABLE = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]*\.py$|_test\.(go|py)$|_spec\.rb$|Tests?\.(java|cs|kt)$/;
+const RUNNABLE = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]*\.py$|_test\.(go|py)$|_spec\.rb$|Tests?\.(java|cs|kt)$|Test\.php$/;
 const IN_TEST_DIR = /(^|\/)(tests?|__tests__|specs?)\/[^/]+\.([cm]?[jt]sx?|py|rb)$/;
 const HELPER = /(^|\/)(helpers?|fixtures?|utils?|setup|conftest|support|mocks?|__mocks__)([./]|$)/i;
 const SOURCE = /\.([cm]?[jt]sx?|py|go|rb|rs|java|kt|cs|php|vue|svelte|swift)$/i;
@@ -35,6 +36,12 @@ export function detectRunner(root, files) {
     if (/\bmocha\b/.test(script)) return npm('mocha', (f) => `npx mocha ${f.join(' ')}`);
     if (/\bplaywright test\b/.test(script)) return npm('playwright', (f) => `npx playwright test ${f.join(' ')}`);
     if (script && !/no test specified/.test(script)) return npm('npm test', null);
+  }
+  // PHP with Composer. "php ..." works in sh and in the Windows command prompt, where vendor/bin/... would not.
+  const php = phpProject(root);
+  if (php && (php.phpunit || php.pest)) {
+    const cmd = php.laravel ? 'php artisan test' : php.pest ? 'php vendor/bin/pest' : 'php vendor/bin/phpunit';
+    return { name: cmd, whole: cmd, make: (f) => `${cmd} ${f.join(' ')}` };
   }
   if (files.some((f) => /(^|\/)(conftest\.py|pytest\.ini)$/.test(f) || /(^|\/)test_[^/]*\.py$|_test\.py$/.test(f))) {
     return { name: 'pytest', whole: 'python -m pytest', make: (f) => `python -m pytest ${f.join(' ')}` };
