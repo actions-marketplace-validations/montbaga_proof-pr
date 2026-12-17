@@ -207,6 +207,12 @@ test('an app with its own server is photographed on it: the pages the change dra
   } finally {
     data.cleanup();
   }
+  const remix = app({ scripts: { dev: 'remix vite:dev' } }, { 'app/root.tsx': 'x' }, (r) => r.write('app/root.tsx', 'y'));
+  try {
+    assert.equal(devServer(remix.dir).port, 5173, 'Remix runs on Vite');
+  } finally {
+    remix.cleanup();
+  }
   // Laravel's "npm run dev" serves only styles and scripts; its pages come from PHP.
   const laravel = app({ scripts: { dev: 'vite' } }, { 'composer.json': '{}', 'resources/css/app.css': 'x' }, (r) => r.write('resources/css/app.css', 'y'));
   try {

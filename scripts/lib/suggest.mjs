@@ -170,7 +170,8 @@ export function devServer(root) {
   try {
     const scripts = JSON.parse(readFileSync(pkgFile, 'utf8')).scripts ?? {};
     const dev = scripts.dev ?? scripts.start ?? '';
-    const tool = /\b(vite|astro|next|react-scripts|nuxt|remix)\b/.exec(dev)?.[1];
+    // Vite first: "remix vite:dev" runs on Vite's port.
+    const tool = ['vite', 'astro', 'next', 'react-scripts', 'nuxt', 'remix'].find((t) => new RegExp(`\\b${t}\\b`).test(dev));
     if (!tool) return null;
     const command = `npm run ${scripts.dev ? 'dev' : 'start'}`;
     return { command, port: { vite: 5173, astro: 4321 }[tool] ?? 3000, tool, install: nodeInstall(root)?.copy ?? null };
