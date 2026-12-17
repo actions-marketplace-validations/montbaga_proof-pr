@@ -19,7 +19,10 @@ import { MARKER } from '../scripts/lib/github.mjs';
 import { makeRepo, goodNote } from './helpers.mjs';
 
 const TOOL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
-const CI_ENV = ['CI', 'GITHUB_ACTIONS', 'GITHUB_REPOSITORY', 'GITHUB_EVENT_PATH', 'GITHUB_STEP_SUMMARY', 'TF_BUILD', 'GITLAB_CI'];
+const CI_ENV = [
+  'CI', 'GITHUB_ACTIONS', 'GITHUB_REPOSITORY', 'GITHUB_EVENT_PATH', 'GITHUB_STEP_SUMMARY', 'TF_BUILD', 'GITLAB_CI',
+  'GITEA_ACTIONS', 'FORGEJO_ACTIONS', 'BITBUCKET_BUILD_NUMBER', 'BITBUCKET_PR_ID',
+];
 
 function fakeGitHub({ comments = [], me = null, draft = false } = {}) {
   const calls = [];

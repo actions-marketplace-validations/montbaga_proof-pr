@@ -14,7 +14,13 @@ const FILES = {
   github: ['.github/workflows/proof-pr.yml'],
   gitlab: ['.gitlab/proof-pr.gitlab-ci.yml'],
   azure: ['.azure-pipelines/proof-pr.yml', '.azure-pipelines/proof-pr-note.yml'],
+  gitea: ['.gitea/workflows/proof-pr.yml'],
+  bitbucket: ['bitbucket-pipelines.yml'],
 };
+const NAMES = { github: 'GitHub', gitlab: 'GitLab', azure: 'Azure DevOps', gitea: 'Gitea or Forgejo', bitbucket: 'Bitbucket' };
+export const platformName = (kind) => NAMES[kind];
+// A bitbucket-pipelines.yml of the team's own is never changed: proof-pr's part goes next to it, to copy in.
+const BITBUCKET_SIDE = 'bitbucket-pipelines.proof-pr.yml';
 
 export function githubWorkflow({ node, shots }) {
   return `${MADE_BY}
@@ -163,6 +169,159 @@ proof-pr-note:
 }
 
 /**
+ * Gitea and Forgejo Actions. Like the GitHub workflow, but the jobs run in a Debian container (so Chromium installs
+ * for screenshots), and the run's own token is passed as PROOF_PR_GITEA_TOKEN, never to GitHub.
+ */
+export function giteaWorkflow({ node, shots }) {
+  const install = [
+    shots ? '      - name: Install Chromium for the screenshots\n        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium > /dev/null\n' : '',
+    node ? '      - name: Install packages\n        run: npm ci\n' : '',
+  ].join('');
+  return `${MADE_BY}
+# For Gitea and Forgejo Actions. On every push to a pull request: runs the tests on the old and the new code
+# (and screenshots, if set up) and keeps one comment up to date. Free, no AI.
+# If the PROOF_PR_AI_KEY secret is set, your AI model also writes a note by itself, once per pull request,
+# when it is not a draft. Change this in .proof-pr.json: "ai": { "auto": "once" }, "every-push" or "off".
+# A team member (write access) can comment on a pull request:
+#   /proof-pr          checks, plus a new note written by your AI model
+#   /proof-pr refresh  checks only
+# The jobs run in the node:22-bookworm container. If your runners have no "ubuntu-latest" label, change runs-on.
+# The AI model is chosen in .proof-pr.json ("ai"). To update the tool, run setup-ci again.
+name: proof-pr
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: ${shots ? 'write   # only to save screenshots on the proof-pr-assets branch' : 'read'}
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: proof-pr-\${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: \${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gate:
+    if: github.event_name == 'pull_request' || (github.event.issue.pull_request && startsWith(github.event.comment.body, '/proof-pr'))
+    runs-on: ubuntu-latest
+    container: node:22-bookworm
+    outputs:
+      run: \${{ steps.gate.outputs.run }}
+      note: \${{ steps.gate.outputs.note }}
+      pr: \${{ steps.gate.outputs.pr }}
+      sha: \${{ steps.gate.outputs.sha }}
+      base: \${{ steps.gate.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: gate
+        run: node ${TOOL} gate
+        env:
+          PROOF_PR_GITEA_TOKEN: \${{ secrets.GITEA_TOKEN }}
+          HAS_AI_KEY: \${{ secrets.PROOF_PR_AI_KEY != '' }}
+
+  proof:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    container: node:22-bookworm
+    timeout-minutes: 40
+    env:
+      PR: \${{ needs.gate.outputs.pr }}
+      BASE: origin/\${{ needs.gate.outputs.base }}
+      NOTE: \${{ needs.gate.outputs.note }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ needs.gate.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+${install}      - name: Refresh the checks comment (and decide whether this run writes the AI note)
+        run: node ${TOOL} refresh --pr "$PR" --base "$BASE" --note "$NOTE"
+        env:
+          PROOF_PR_GITEA_TOKEN: \${{ secrets.GITEA_TOKEN }}
+          PROOF_PR_AI_KEY_SET: \${{ secrets.PROOF_PR_AI_KEY != '' }}
+      - name: Write the note with your AI model (no Gitea login, runs none of the pull request's code)
+        if: needs.gate.outputs.note != 'skip'
+        run: node ${TOOL} note --reuse-only --base "$BASE" \${{ needs.gate.outputs.note == 'auto' && '--auto' || '' }}
+        env:
+          PROOF_PR_AI_KEY: \${{ secrets.PROOF_PR_AI_KEY }}
+      - name: Post the note (into the one proof-pr comment; if the AI failed, the comment says so)
+        if: \${{ !cancelled() && needs.gate.outputs.note != 'skip' }}
+        run: node ${TOOL} post --yes --if-note --into-checks --pr "$PR" --base "$BASE"
+        env:
+          PROOF_PR_GITEA_TOKEN: \${{ secrets.GITEA_TOKEN }}
+`;
+}
+
+/**
+ * Bitbucket Pipelines. Each step names its own image and fetches what it needs, so it also works when copied into
+ * a bitbucket-pipelines.yml the team already has.
+ */
+export function bitbucketPipelines({ node, shots }) {
+  const prepare = [
+    '            - if [ -f "$(git rev-parse --git-dir)/shallow" ]; then git fetch -q --no-tags --unshallow origin; fi',
+    '            - git fetch -q --no-tags origin "+refs/heads/$BITBUCKET_PR_DESTINATION_BRANCH:refs/remotes/origin/$BITBUCKET_PR_DESTINATION_BRANCH"',
+  ];
+  const install = [];
+  if (shots) install.push('            - apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium > /dev/null');
+  if (node) install.push('            - npm ci');
+  return `${MADE_BY}
+# On every pull request push: runs the tests on the old and the new code (and screenshots, if set up) and keeps one
+# comment up to date. Free, no AI. It never fails the build, so it never blocks a merge.
+# Posting needs a secured repository variable PROOF_PR_BITBUCKET_TOKEN: a repository access token with the scope
+# "Pull requests: Write"${shots ? ', and "Repositories: Write" to save the screenshots on the proof-pr-assets branch' : ''}.
+# If the secured variable PROOF_PR_AI_KEY is set, your AI model also writes a note by itself, once per pull request,
+# when it is not a draft. Change this in .proof-pr.json: "ai": { "auto": "once" }, "every-push" or "off".
+# For a new note: Pipelines, Run pipeline, pick the pull request's branch and "custom: proof-pr-note", and enter
+# the pull request's number. The AI model is chosen in .proof-pr.json ("ai").
+
+pipelines:
+  pull-requests:
+    '**':
+      - step:
+          name: proof-pr
+          image: node:22-bookworm
+          script:
+${prepare.join('\n')}
+            # Bitbucket merged the target branch in. The proof runs on the pull request's own code.
+            - git checkout -q --detach "$BITBUCKET_COMMIT"
+${install.map((l) => `${l}\n`).join('')}            - export PROOF_PR_AI_KEY_SET=$([ -n "$PROOF_PR_AI_KEY" ] && echo true || echo false)
+            # The checks run the pull request's code, so they never see the AI key.
+            - PROOF_PR_AI_KEY= node ${TOOL} refresh || true
+            # The AI step has no Bitbucket login and runs none of the pull request's code. It writes only if the checks decided so.
+            - if [ "$PROOF_PR_AI_KEY_SET" = true ]; then PROOF_PR_BITBUCKET_TOKEN= node ${TOOL} note --reuse-only --auto; fi
+            - PROOF_PR_AI_KEY= node ${TOOL} post --yes --if-note --into-checks || true
+
+  custom:
+    proof-pr-note:
+      - variables:
+          - name: PR_ID
+            description: The pull request's number
+          - name: TARGET_BRANCH
+            default: main
+            description: The branch the pull request goes into
+      - step:
+          name: proof-pr-note
+          image: node:22-bookworm
+          script:
+            - if [ -z "$PROOF_PR_AI_KEY" ]; then echo "The AI note is off in this repository. Add a secured repository variable PROOF_PR_AI_KEY to turn it on."; exit 0; fi
+            - export BITBUCKET_PR_ID="$PR_ID" BITBUCKET_PR_DESTINATION_BRANCH="$TARGET_BRANCH" PROOF_PR_AI_KEY_SET=true
+${prepare.join('\n')}
+${install.map((l) => `${l}\n`).join('')}            - PROOF_PR_AI_KEY= node ${TOOL} refresh --note request
+            # If the AI fails, the next line still runs and the comment says so; then the step shows the failure.
+            - PROOF_PR_BITBUCKET_TOKEN= node ${TOOL} note --reuse-only || NOTE_FAILED=1
+            - PROOF_PR_AI_KEY= node ${TOOL} post --yes --if-note --into-checks
+            - exit \${NOTE_FAILED:-0}
+`;
+}
+
+/**
  * Azure Pipelines steps. note: "auto" (the automatic checks: the AI note by the "ai": { "auto" } setting)
  * or "request" (a team member clicked Queue: always a new note).
  */
@@ -259,27 +418,34 @@ function guard(file, force) {
 
 /**
  * Puts proof-pr into a project for the whole team: the skill (so /proof-pr works in the coding agent for everyone),
- * settings, and the GitHub workflow, GitLab pipeline or Azure Pipelines files. Writes files only. Never commits or pushes.
+ * settings, and the pipeline files for the platform. Writes files only. Never commits or pushes.
  */
 export function setupCi(
   cwd,
   { test, force = false, platform, aiQuality, aiService, aiProvider, aiModel, aiUrl, variableGroup, pages = [], phone = false, noShots = false, env = process.env } = {},
 ) {
   const root = repoRoot(cwd);
-  const kind = platform ?? detect(root, env)?.kind;
+  const kind = platform === 'forgejo' ? 'gitea' : (platform ?? detect(root, env)?.kind);
   if (!FILES[kind]) {
-    throw new Error('Could not tell whether this project is on GitHub, GitLab or Azure DevOps. Say which: --platform github, gitlab or azure');
+    throw new Error(
+      platform
+        ? `Unknown platform "${platform}". Say one of: --platform github, gitlab, azure, gitea (also for Forgejo) or bitbucket`
+        : 'Could not tell where this project is hosted. Say which: --platform github, gitlab, azure, gitea (also for Forgejo) or bitbucket',
+    );
   }
   const written = [];
   const warnings = [];
   const next = [];
+  let files = FILES[kind];
+  const theirs = (f) => existsSync(join(root, f)) && !readFileSync(join(root, f), 'utf8').startsWith(MADE_BY);
+  if (kind === 'bitbucket' && theirs(FILES.bitbucket[0])) files = [BITBUCKET_SIDE];
 
   const skillDir = join(root, SKILL_DIR);
   const skillFile = join(skillDir, 'SKILL.md');
   if (!force && existsSync(skillDir) && !/^name:\s*proof-pr\s*$/m.test(existsSync(skillFile) ? readFileSync(skillFile, 'utf8') : '')) {
     throw new Error(`${SKILL_DIR} already exists and is not proof-pr. Nothing was changed. Use --force to replace it.`);
   }
-  for (const f of FILES[kind]) guard(join(root, f), force);
+  for (const f of files) guard(join(root, f), force);
 
   // 1. The skill and the tool, inside the project.
   const source = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -345,13 +511,14 @@ export function setupCi(
 
   // 3. The pipeline.
   const shots = cfg.shots === 'auto' || (Boolean(cfg.shots) && Boolean([].concat(cfg.shots).length));
-  const contents =
-    kind === 'github'
-      ? [githubWorkflow({ node, shots })]
-      : kind === 'gitlab'
-        ? [gitlabPipeline({ node, shots })]
-        : azurePipelines({ node, group: cfg.azure?.variableGroup });
-  FILES[kind].forEach((f, i) => {
+  const contents = {
+    github: () => [githubWorkflow({ node, shots })],
+    gitlab: () => [gitlabPipeline({ node, shots })],
+    azure: () => azurePipelines({ node, group: cfg.azure?.variableGroup }),
+    gitea: () => [giteaWorkflow({ node, shots })],
+    bitbucket: () => [bitbucketPipelines({ node, shots })],
+  }[kind]();
+  files.forEach((f, i) => {
     mkdirSync(dirname(join(root, f)), { recursive: true });
     writeFileSync(join(root, f), contents[i]);
     written.push(f);
@@ -375,6 +542,22 @@ export function setupCi(
     }
     next.push('Add a masked CI/CD variable PROOF_PR_GITLAB_TOKEN: a project access token with the "api" scope (Settings, Access tokens).');
     next.push(`Optional, for AI notes: add a masked CI/CD variable PROOF_PR_AI_KEY. Model: ${ai}.`);
+  } else if (kind === 'gitea') {
+    next.push('Turn on Actions in the repository\'s settings (Gitea: Advanced settings; Forgejo: Units) and check that a runner is ready. The jobs ask for the label "ubuntu-latest" and run in the node:22-bookworm container; change runs-on if your runners use other labels.');
+    next.push('On Forgejo, if the repository already has a .forgejo/workflows folder, move the file there: Forgejo reads only the first workflow folder it finds.');
+    next.push(`Optional, for AI notes: add the secret PROOF_PR_AI_KEY in the repository's Settings, Actions, Secrets. Model: ${ai}.`);
+    next.push('The "/proof-pr" comment only works once the workflow is on the default branch.');
+  } else if (kind === 'bitbucket') {
+    if (files[0] === BITBUCKET_SIDE) {
+      next.push(
+        `Your bitbucket-pipelines.yml was not changed. Copy the "pull-requests" and "custom" parts of ${BITBUCKET_SIDE} into it (merge them with yours if you have those parts already), then delete ${BITBUCKET_SIDE}.`,
+      );
+    }
+    next.push('Turn on Pipelines: Repository settings, Pipelines, Settings.');
+    next.push(
+      `Create a repository access token (Repository settings, Security, Access tokens) with the scope "Pull requests: Write"${shots ? ' and "Repositories: Write" (for the screenshots)' : ''}. Save it as a secured repository variable PROOF_PR_BITBUCKET_TOKEN (Repository settings, Pipelines, Repository variables).`,
+    );
+    next.push(`Optional, for AI notes: add a secured repository variable PROOF_PR_AI_KEY. Model: ${ai}.`);
   } else {
     next.push('In Azure DevOps, Pipelines, New pipeline: create one pipeline from .azure-pipelines/proof-pr.yml and one from .azure-pipelines/proof-pr-note.yml.');
     next.push('Project settings, Repositories, your repository, Policies, your main branch, Build validation: add proof-pr with an Automatic trigger, and proof-pr-note with a Manual trigger. Set both to Optional so they never block merging.');

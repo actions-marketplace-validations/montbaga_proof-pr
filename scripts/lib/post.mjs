@@ -3,7 +3,7 @@ import { join, dirname } from 'node:path';
 import { repoRoot, git, currentBranch, short, commonDir } from './git.mjs';
 import { checkNote } from './check.mjs';
 import { ASSETS_BRANCH } from './github.mjs';
-import { detect, connect, upsert, ciDefaults, defaultNotePath } from './scm.mjs';
+import { detect, connect, upsert, ciDefaults, defaultNotePath, nowhere } from './scm.mjs';
 import { shotFiles } from './shots.mjs';
 import { previewPage } from './preview.mjs';
 
@@ -37,7 +37,7 @@ export async function postNote({ cwd, file, pr, yes = false, base, api, env = pr
   if (check.errors.length) return blocked('The note has errors. Fix them first.');
 
   const where = detect(root, env);
-  if (!where) return blocked('The "origin" remote is not on GitHub, GitLab or Azure DevOps, so there is nowhere to post.');
+  if (!where) return blocked(nowhere);
   const branch = currentBranch(root);
   if (!pr && !branch) return blocked(`No branch is checked out. Say which ${where.label} with --pr <number>.`);
 
@@ -55,7 +55,7 @@ export async function postNote({ cwd, file, pr, yes = false, base, api, env = pr
       repo: where.display,
       kind: where.kind,
       pictures: pictures.map((p) => p.file),
-      assetsBranch: where.kind === 'github' ? ASSETS_BRANCH : null,
+      assetsBranch: ['github', 'gitea', 'bitbucket'].includes(where.kind) ? ASSETS_BRANCH : null,
       page,
     };
   }
@@ -65,9 +65,10 @@ export async function postNote({ cwd, file, pr, yes = false, base, api, env = pr
   const found = await client.findChange({ number: pr, branch });
   if (!found) return blocked(`No open ${where.label} for branch "${branch}". Open it first, or pass --pr <number>.`);
 
-  // The proof was made on this computer. It must be for the same code the PR shows.
+  // The proof was made on this computer. It must be for the same code the PR shows. Bitbucket gives a short hash.
   const headSha = git(root, ['rev-parse', 'HEAD']).trim();
-  if (found.headSha && found.headSha !== headSha) {
+  const same = !found.headSha || (found.headSha.length < 40 ? headSha.startsWith(found.headSha) : found.headSha === headSha);
+  if (!same) {
     return blocked(
       `${where.label} ${where.sign}${found.number} is at ${short(found.headSha)}, but your code is at ${short(headSha)}. ` +
         'Push (or pull) first, then run prove and check again, so the proof matches.',

@@ -69,7 +69,7 @@
 
 Every push to a pull request gets checked, with an AI note. About 5 minutes. The commands are the same in PowerShell, Terminal and Git Bash.
 
-On GitLab or Azure DevOps? Jump to [Step by step: GitLab](#step-by-step-gitlab) or [Step by step: Azure DevOps](#step-by-step-azure-devops).
+On another platform? Jump to [GitLab](#step-by-step-gitlab), [Azure DevOps](#step-by-step-azure-devops), [Gitea and Forgejo](#step-by-step-gitea-and-forgejo) or [Bitbucket](#step-by-step-bitbucket).
 
 **1 · Add `/proof-pr` to Claude Code** (optional)
 ```sh
@@ -189,6 +189,8 @@ node proof-pr/scripts/proof-pr.mjs install
 <project>/.github/workflows/proof-pr.yml         GitHub (setup-ci)
 <project>/.gitlab/proof-pr.gitlab-ci.yml         GitLab (setup-ci)
 <project>/.azure-pipelines/proof-pr*.yml         Azure DevOps (setup-ci)
+<project>/.gitea/workflows/proof-pr.yml          Gitea and Forgejo (setup-ci)
+<project>/bitbucket-pipelines.yml                Bitbucket (setup-ci)
 ```
 `setup-ci` only writes files. It never commits or pushes.
 
@@ -216,9 +218,9 @@ node proof-pr/scripts/proof-pr.mjs install
 <summary><b>Safety: logins, keys, forks and secrets</b></summary>
 
 - **Your tests never see a login or an AI key.** Both are removed before any of your code runs.
-- **The AI never runs the pull request's code** and never gets the GitHub, GitLab or Azure DevOps login. It only reads results the checks already made.
+- **The AI never runs the pull request's code** and never gets the login to your code platform. It only reads results the checks already made.
 - **A key only goes to its own service.** proof-pr never tries it anywhere else.
-- **Forks get nothing.** Pull requests from forks never get an AI note, and on GitHub a `/proof-pr` comment on a fork's pull request is refused.
+- **Forks get nothing.** Pull requests from forks never get an AI note, and on GitHub, Gitea and Forgejo a `/proof-pr` comment on a fork's pull request is refused.
 - **Nothing private is posted.** Secrets stop the post, test output is cleaned of keys and local folder paths, and on your computer you see every picture before it goes public.
 - **Merges are never blocked.** The checks are set up as optional. If the AI fails, the comment says why.
 
@@ -276,7 +278,7 @@ Nobody needs to know model names:
 | `"every-push"` | A new note on every push that changes the code. |
 | `"off"` | Only when a team member asks. |
 
-To ask for a new note: comment `/proof-pr` on GitHub, click **Run** on the `proof-pr-note` job on GitLab, or click **Queue** on the `proof-pr-note` check on Azure DevOps.
+To ask for a new note: comment `/proof-pr` on GitHub, Gitea or Forgejo, click **Run** on the `proof-pr-note` job on GitLab, click **Queue** on the `proof-pr-note` check on Azure DevOps, or run the `custom: proof-pr-note` pipeline on Bitbucket.
 
 </details>
 
@@ -300,12 +302,12 @@ Keys with no stamp: save them under the service's usual name (`MISTRAL_API_KEY`,
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/platforms-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/platforms-light.svg">
-  <img src="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/platforms-dark.svg" alt="One setup command for GitHub, GitLab and Azure DevOps" width="100%">
+  <img src="https://raw.githubusercontent.com/montbaga/proof-pr/main/docs/images/platforms-dark.svg" alt="One setup command for GitHub, GitLab, Azure DevOps, Gitea, Forgejo and Bitbucket" width="100%">
 </picture>
 
 <br>
 
-1. In your project, run **`proof-pr setup-ci`**. It finds out whether the project is on GitHub, GitLab or Azure DevOps and writes the files.
+1. In your project, run **`proof-pr setup-ci`**. It finds out whether the project is on GitHub, GitLab, Azure DevOps, Gitea, Forgejo or Bitbucket and writes the files. On your own Gitea or Forgejo server, add `--platform gitea`.
 2. Look at the files, commit them, and push.
 3. Do the one-time step for your platform below. Add an AI key only if you want the AI note.
 
@@ -455,6 +457,113 @@ Push a branch and open a pull request into `main`. In 2 to 5 minutes one closed 
 
 > Pull requests opened before step 4 do not have proof-pr on their branch yet: merge or rebase `main` into that branch first.
 
+---
+
+### Step by step: Gitea and Forgejo
+
+Every push to a pull request gets checked, with an AI note. Works on your own Gitea or Forgejo server and on Codeberg. About 5 minutes. The commands are the same in PowerShell, Terminal and Git Bash.
+
+> New in 1.1.0, and tested against the Gitea and Forgejo APIs. If something does not work on your server, please [open an issue](https://github.com/montbaga/proof-pr/issues/new).
+
+**1 · Add `/proof-pr` to Claude Code** (optional)
+```sh
+npx @montbaga/proof-pr install
+```
+Close and reopen Claude Code.
+
+**2 · Open your project, on `main`**
+```sh
+cd path/to/your/project
+git checkout main
+git pull
+```
+
+**3 · Set up proof-pr**
+```sh
+npx @montbaga/proof-pr setup-ci --platform gitea
+```
+It writes `.proof-pr.json`, `.claude/skills/proof-pr`, and `.gitea/workflows/proof-pr.yml`. Forgejo reads that folder too. If your repository already has a `.forgejo/workflows` folder, move the file there: Forgejo reads only the first workflow folder it finds.
+
+**4 · Commit and push**
+```sh
+git add .gitea/workflows/proof-pr.yml .proof-pr.json
+git add -f .claude/skills/proof-pr
+git commit -m "Add proof-pr"
+git push
+```
+
+**5 · Check Actions and the runner**
+
+- In the repository's **Settings**, turn on **Actions** (Gitea: under **Advanced settings**; Forgejo: under **Units**).
+- The jobs ask for a runner with the label `ubuntu-latest` and run in the `node:22-bookworm` container, so the runner needs Docker. If your runners use another label, change `runs-on` in the workflow file.
+- Posting uses the run's own token, so there is no token to add.
+
+**6 · Add your AI key** (skip it for no AI)
+
+In the repository: **Settings → Actions → Secrets → Add secret**. Name: `PROOF_PR_AI_KEY`. Value: your key from any AI service.
+
+**7 · Open a pull request**
+
+Push a branch and open a pull request into `main`. In 2 to 5 minutes one comment appears: the AI note on top, Proof, Screenshots and Risk below. Every new push updates that same comment. Comment `/proof-pr` for a new AI note (this works once the workflow is on your default branch).
+
+> Pull requests opened before step 4 do not have proof-pr on their branch yet: merge or rebase `main` into that branch first.
+
+---
+
+### Step by step: Bitbucket
+
+Every push to a pull request gets checked, with an AI note. For Bitbucket Cloud (bitbucket.org) with Bitbucket Pipelines. About 5 minutes. The commands are the same in PowerShell, Terminal and Git Bash.
+
+> New in 1.1.0, and tested against the Bitbucket API. If something does not work for you, please [open an issue](https://github.com/montbaga/proof-pr/issues/new). Bitbucket Data Center (your own server) is not supported yet.
+
+**1 · Add `/proof-pr` to Claude Code** (optional)
+```sh
+npx @montbaga/proof-pr install
+```
+Close and reopen Claude Code.
+
+**2 · Open your project, on `main`**
+```sh
+cd path/to/your/project
+git checkout main
+git pull
+```
+
+**3 · Set up proof-pr**
+```sh
+npx @montbaga/proof-pr setup-ci
+```
+It writes `.proof-pr.json`, `.claude/skills/proof-pr`, and `bitbucket-pipelines.yml`. If you already have a `bitbucket-pipelines.yml`, it is not changed: proof-pr writes `bitbucket-pipelines.proof-pr.yml` instead. Copy its `pull-requests` and `custom` parts into your file, then delete it.
+
+**4 · Commit and push**
+```sh
+git add bitbucket-pipelines.yml .proof-pr.json
+git add -f .claude/skills/proof-pr
+git commit -m "Add proof-pr"
+git push
+```
+
+**5 · Turn on Pipelines**
+
+**Repository settings → Pipelines → Settings → Enable Pipelines**.
+
+**6 · Add a Bitbucket token so the pipeline can post comments**
+
+Bitbucket Pipelines has no built-in token for comments, so create one:
+1. **Repository settings → Security → Access tokens → Create repository access token**.
+2. Scopes: **Pull requests: Write**, plus **Repositories: Write** for screenshots (they are saved on a `proof-pr-assets` branch).
+3. Copy the token. In **Repository settings → Pipelines → Repository variables**, add the name `PROOF_PR_BITBUCKET_TOKEN`, paste the token as the value, check **Secured**, and click **Add**.
+
+**7 · Add your AI key** (skip it for no AI)
+
+In **Repository settings → Pipelines → Repository variables**, add `PROOF_PR_AI_KEY` with your key from any AI service, and check **Secured**.
+
+**8 · Open a pull request**
+
+Push a branch and open a pull request into `main`. In 2 to 5 minutes one comment appears: the AI note on top, Proof, Screenshots and Risk below. Every new push updates that same comment. For a new AI note later: **Pipelines → Run pipeline**, pick the pull request's branch and `custom: proof-pr-note`, enter the pull request's number as `PR_ID`, and click **Run**.
+
+> Pull requests opened before step 4 do not have proof-pr on their branch yet: merge `main` into that branch first.
+
 <details>
 <summary><b>What the comment looks like</b></summary>
 
@@ -532,6 +641,8 @@ The built-in rules cover database migrations, SQL, CI workflow files, cloud setu
 - **GitHub:** `GH_TOKEN`, `GITHUB_TOKEN`, the `gh` tool, then the login git saved when you last pushed. Pictures go on a separate `proof-pr-assets` branch, never your pull request's branch.
 - **GitLab:** `PROOF_PR_GITLAB_TOKEN`, `GITLAB_TOKEN`, the `glab` tool, then git's saved login (`PROOF_PR_GITLAB_URL` for your own server). Pictures are uploaded to the project.
 - **Azure DevOps:** `PROOF_PR_AZURE_TOKEN` (a personal access token with Code: Read & write), `AZURE_DEVOPS_EXT_PAT`, then git's saved login. Pictures are attached to the pull request.
+- **Gitea and Forgejo:** `PROOF_PR_GITEA_TOKEN` (an access token with the scopes `write:issue` and `write:repository`), `GITEA_TOKEN`, `FORGEJO_TOKEN`, then git's saved login. Codeberg is found by itself; on your own server set `PROOF_PR_PLATFORM=gitea` (and `PROOF_PR_GITEA_URL` if the server's address is not the one in your remote). Pictures go on a separate `proof-pr-assets` branch.
+- **Bitbucket:** `PROOF_PR_BITBUCKET_TOKEN` (an access token with Pull requests: Write; for a personal API token, also set `PROOF_PR_BITBUCKET_EMAIL` to your Atlassian email). Pictures go on a separate `proof-pr-assets` branch.
 
 The token stays in memory and goes only to that platform. If the project is public, the pictures are public too.
 
@@ -544,6 +655,10 @@ The token stays in memory and goes only to that platform. If the project is publ
 - **`/proof-pr` on GitHub does nothing.** The workflow file must be on your main branch first.
 - **GitLab cannot post the comment.** Check that `PROOF_PR_GITLAB_TOKEN` exists, has the `api` scope, and is not protected.
 - **Azure DevOps runs, but no comment appears.** Give the project's Build Service the permission **Contribute to pull requests**.
+- **Gitea or Forgejo: the jobs never start.** Check that Actions is on for the repository, and that a runner with the `ubuntu-latest` label can run Docker containers.
+- **Gitea or Forgejo: "Screenshots could not be uploaded (… 413 …)".** A proxy in front of the server limits the upload size. Raise it, for example `client_max_body_size` in nginx.
+- **Bitbucket cannot post the comment.** Check that `PROOF_PR_BITBUCKET_TOKEN` is a secured repository variable, and that the token has **Pull requests: Write** (and **Repositories: Write** for screenshots).
+- **Gitea, Forgejo or Bitbucket: the tests fail with "php: not found" (or another missing tool).** The jobs run in the `node:22-bookworm` image, which has Node but not PHP, Python or Java. Change `container:` (Gitea, Forgejo) or `image:` (Bitbucket) to a Debian or Ubuntu image that has your language and Node 18 or newer.
 - **No test is linked to the change.** Set `"test"` in `.proof-pr.json` to your test command, for example `"npm test"`.
 - **No screenshots.** The comment's Screenshots part says why: no page changed, or the app runs on its own server (then set `serve` and `port`, as it shows). No Screenshots part at all? Set `"shots": "auto"` in `.proof-pr.json` and run `proof-pr setup-ci` again.
 - **Run proof-pr's own tests:** `npm test`. Screenshot tests are skipped without Chrome or Edge.
@@ -574,7 +689,7 @@ The token stays in memory and goes only to that platform. If the project is publ
 
 <br><br>
 
-**proof-pr `v1.0.9`** · Built by [**Monty Bagati**](https://www.linkedin.com/in/monty-bagati-90454626/)  
+**proof-pr `v1.1.0`** · Built by [**Monty Bagati**](https://www.linkedin.com/in/monty-bagati-90454626/)  
 <sub>Apache License 2.0 · Copyright 2026 Monty Bagati</sub>
 
 </div>

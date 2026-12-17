@@ -33,7 +33,7 @@
   <text x="71" y="49"  class="mono" font-size="11" font-weight="700" letter-spacing="1.1" fill="#9c6500">DIRECT LINE · SAY HELLO ONCE</text>
   <text x="40" y="104" class="sans" font-size="32" font-weight="800" fill="#0f181c">Want proof on every pull request? Let's talk.</text>
   <text x="40" y="142" class="serif" font-size="22" fill="#c84b11">setup help · custom risk rules · feedback · roles</text>
-  <text x="40" y="178" class="sans" font-size="15" fill="rgba(15,24,28,0.68)">Rolling proof-pr out across GitHub, GitLab or Azure DevOps for your team,</text>
+  <text x="40" y="178" class="sans" font-size="15" fill="rgba(15,24,28,0.68)">Rolling proof-pr out across GitHub, GitLab, Azure, Gitea or Bitbucket for your team,</text>
   <text x="40" y="200" class="sans" font-size="15" fill="rgba(15,24,28,0.68)">or want a feature? Reach out once. I reply personally.</text>
   <line x1="816" y1="22" x2="816" y2="208" stroke="rgba(15,24,28,0.22)" stroke-dasharray="5 6"/>
   <circle cx="816" cy="4" r="12" fill="#ffffff"/>

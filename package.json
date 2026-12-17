@@ -1,7 +1,7 @@
 {
   "name": "@montbaga/proof-pr",
-  "version": "1.0.9",
-  "description": "Pull request notes with real proof: tests on the old and new code, before and after screenshots, risk by rules, and an optional AI explanation. GitHub, GitLab and Azure DevOps.",
+  "version": "1.1.0",
+  "description": "Pull request notes with real proof: tests on the old and new code, before and after screenshots, risk by rules, and an optional AI explanation. GitHub, GitLab, Azure DevOps, Gitea, Forgejo and Bitbucket.",
   "license": "Apache-2.0",
   "author": "Monty Bagati <bagati.monty@gmail.com>",
   "homepage": "https://github.com/montbaga/proof-pr#readme",
@@ -20,6 +20,9 @@
     "github",
     "gitlab",
     "azure-devops",
+    "gitea",
+    "forgejo",
+    "bitbucket",
     "screenshots",
     "ci"
   ],

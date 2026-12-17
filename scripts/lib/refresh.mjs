@@ -79,7 +79,9 @@ function noteStatus({ root, ch, existing, plan, keySet, mode, draft, ask, kind }
   if (coming) return 'There is no AI note yet. One is being written now and will appear here in a few minutes.';
   if (keySet === false) return 'There is no AI note: AI notes are off in this project (there is no PROOF_PR_AI_KEY).';
   if (draft && mode !== 'off') {
-    const later = kind === 'gitlab' ? ' (GitLab starts a run on the next push)' : '';
+    // Only GitHub and Azure DevOps start a run when a draft is marked ready.
+    const site = { gitlab: 'GitLab', gitea: 'Gitea', bitbucket: 'Bitbucket' }[kind];
+    const later = site ? ` (${site} starts a run on the next push)` : '';
     return `There is no AI note yet, because this is a draft. It is written automatically on the first run after the pull request is marked ready for review${later}. For one now, ${ask}.`;
   }
   return `There is no AI note yet. For one, ${ask}.`;

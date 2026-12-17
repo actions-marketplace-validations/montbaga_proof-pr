@@ -6,7 +6,7 @@ import { prove } from './lib/prove.mjs';
 import { checkNote, formatCheck } from './lib/check.mjs';
 import { postNote } from './lib/post.mjs';
 import { shots } from './lib/shots.mjs';
-import { setupCi } from './lib/setup.mjs';
+import { setupCi, platformName } from './lib/setup.mjs';
 import { refresh, showNoteIsFresh, showNoteFailed, postNoteIntoChecks } from './lib/refresh.mjs';
 import { gate } from './lib/gate.mjs';
 import { writeNote } from './lib/note.mjs';
@@ -14,7 +14,8 @@ import { ciDefaults, pipelineWarning } from './lib/scm.mjs';
 import { installSkill, uninstallSkill } from './lib/install.mjs';
 import { VERSION } from './lib/version.mjs';
 
-const HELP = `proof-pr ${VERSION}: a pull request note with real proof (GitHub, GitLab, Azure DevOps; any AI model)
+const HELP = `proof-pr ${VERSION}: a pull request note with real proof (GitHub, GitLab, Azure DevOps, Gitea, Forgejo,
+Bitbucket; any AI model)
 
   install       Adds /proof-pr to Claude Code (copies the skill to ~/.claude/skills/proof-pr).
   uninstall     Removes it again.
@@ -48,7 +49,7 @@ Run these inside your project folder:
         With --yes: uploads pictures, then posts one comment on the pull request or merge request.
         --into-checks (pipelines): puts the note into the proof-pr checks comment, so there is one comment.
 
-  setup-ci [--platform github|gitlab|azure] [--test "<command>"] [--ai-quality fast|best]
+  setup-ci [--platform github|gitlab|azure|gitea|bitbucket] [--test "<command>"] [--ai-quality fast|best]
         [--ai-model <name>] [--ai-service <name>] [--ai-url <address>] [--ai-provider anthropic|openai]
         [--page <file>]... [--phone] [--no-shots] [--variable-group <name>] [--force]
         Puts proof-pr into the project for the whole team: the skill, settings, and the pipeline.
@@ -61,7 +62,10 @@ Used by the pipeline:
   refresh [--pr <number>] [--base <branch>] [--no-post] [--note auto|request|skip]
                                                           checks again and updates one automatic comment;
                                                           decides whether "note --auto" writes a note
-  gate                                                    GitHub: who may start a run from a comment
+  gate                                                    GitHub, Gitea: who may start a run from a comment
+
+On your own Gitea or Forgejo server, set PROOF_PR_PLATFORM=gitea (and PROOF_PR_GITEA_URL if the address is
+not the one in the "origin" remote).
 `;
 
 const BOOLEAN = new Set([
@@ -122,7 +126,7 @@ async function main() {
     console.log(r.removed ? `Removed ${r.dest}` : `Nothing to remove: ${r.dest} does not exist.`);
     return 0;
   }
-  // In a GitLab merge request pipeline, the PR number and base branch come from the pipeline.
+  // In a GitLab, Azure or Bitbucket pipeline, the PR number and base branch come from the pipeline.
   args.base ??= ciDefaults().base;
 
   if (cmd === 'info') {
@@ -317,7 +321,7 @@ async function main() {
       if (r.pictures.length) {
         L.push(
           '',
-          r.kind === 'github'
+          r.assetsBranch
             ? `${r.pictures.length} picture(s) will be uploaded first, to the "${r.assetsBranch}" branch of ${r.repo}:`
             : `${r.pictures.length} picture(s) will be uploaded first, to ${r.repo}:`,
         );
@@ -360,8 +364,7 @@ async function main() {
       phone: args.phone,
       noShots: args.noShots,
     });
-    const name = { github: 'GitHub', gitlab: 'GitLab', azure: 'Azure DevOps' }[r.kind];
-    const L = [`Set up for ${name}. Wrote these files (nothing was committed or pushed):`];
+    const L = [`Set up for ${platformName(r.kind)}. Wrote these files (nothing was committed or pushed):`];
     L.push(...r.written.map((w) => `  ${w}`));
     const testText = r.config.test === 'auto' ? 'auto (only the tests linked to each change)' : (r.config.test ?? '(none yet)');
     L.push('', `Test command the pipeline will run: ${testText}`);

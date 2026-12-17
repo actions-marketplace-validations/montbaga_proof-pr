@@ -1,11 +1,24 @@
 import { readFileSync, appendFileSync } from 'node:fs';
 import { getToken, makeApi } from './github.mjs';
+import { inGiteaActions, getGiteaToken, makeGiteaApi } from './gitea.mjs';
 
-const WRITE = new Set(['admin', 'maintain', 'write']);
+const WRITE = new Set(['owner', 'admin', 'maintain', 'write']);
 const TEAM = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
+/** The login for the site the run is on. Gitea and Forgejo answer the same calls as GitHub here. */
+function siteApi(env) {
+  if (inGiteaActions(env)) {
+    const login = getGiteaToken(process.cwd(), env.GITHUB_SERVER_URL, env);
+    if (!login) throw new Error('No Gitea or Forgejo login. The workflow must pass PROOF_PR_GITEA_TOKEN.');
+    return makeGiteaApi(login.token, env.GITHUB_API_URL);
+  }
+  const login = getToken(process.cwd());
+  if (!login) throw new Error('No GitHub login. The workflow must pass GH_TOKEN.');
+  return makeApi(login.token);
+}
+
 /**
- * GitHub only: should this run go ahead, and what about the AI note ("note")?
+ * GitHub, Gitea and Forgejo: should this run go ahead, and what about the AI note ("note")?
  * - A push, or a PR marked ready for review: checks; the checks step decides about the note ("auto").
  * - "/proof-pr" from someone with write access: checks and a new note ("request").
  * - "/proof-pr refresh": checks only ("skip").
@@ -35,11 +48,7 @@ export async function gate({ env = process.env, api } = {}) {
   if (!event.issue?.pull_request || words[0] !== '/proof-pr') return output({ run: 'false', why: 'not a /proof-pr comment on a pull request' });
 
   const [owner, repo] = String(env.GITHUB_REPOSITORY ?? event.repository?.full_name ?? '').split('/');
-  if (!api) {
-    const login = getToken(process.cwd());
-    if (!login) throw new Error('No GitHub login. The workflow must pass GH_TOKEN.');
-    api = makeApi(login.token);
-  }
+  api ??= siteApi(env);
   const r = `/repos/${owner}/${repo}`;
   const who = event.comment.user?.login;
 
@@ -68,8 +77,9 @@ export async function gate({ env = process.env, api } = {}) {
 
   const wantsAi = words[1] !== 'refresh';
   if (wantsAi && !hasAi) {
+    const where = inGiteaActions(env) ? 'Settings, Actions, Secrets' : 'Settings, Secrets and variables, Actions';
     await reply(
-      'The AI note is turned off in this repo (there is no `PROOF_PR_AI_KEY` secret), so only the checks are refreshed. To turn it on, add that secret in Settings, Secrets and variables, Actions, and choose your AI model in `.proof-pr.json`.',
+      `The AI note is turned off in this repo (there is no \`PROOF_PR_AI_KEY\` secret), so only the checks are refreshed. To turn it on, add that secret in ${where}, and choose your AI model in \`.proof-pr.json\`.`,
     );
   }
   return output({
