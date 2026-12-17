@@ -43,7 +43,8 @@ function yarnKind(root) {
 /**
  * How a pipeline installs a Node project's packages, with the tool its lock file belongs to. Null when package.json
  * has no packages. A project with package-lock.json keeps "npm ci".
- * Returns { tool, command, pnp } where command is one shell line and pnp is true for Yarn Plug'n'Play.
+ * Returns { tool, command, copy, pnp }: command is one shell line for the pipeline, copy only installs the packages
+ * (for one more copy of the code, once the tool is there), and pnp is true for Yarn Plug'n'Play.
  */
 export function nodeInstall(root) {
   const pkg = readJson(root, 'package.json');
@@ -51,7 +52,7 @@ export function nodeInstall(root) {
   const has = (f) => existsSync(join(root, f));
   const field = packageManager(pkg);
   const pin = (name, fallback) => (field?.name === name ? `${name}@${field.version}` : `${name}@${fallback}`);
-  const steps = (tool, ...lines) => ({ tool, command: lines.join(' && '), pnp: false });
+  const steps = (tool, ...lines) => ({ tool, command: lines.join(' && '), copy: lines.at(-1), pnp: false });
 
   if (has('package-lock.json') || has('npm-shrinkwrap.json')) return steps('npm', 'npm ci');
   if (has('pnpm-lock.yaml')) {

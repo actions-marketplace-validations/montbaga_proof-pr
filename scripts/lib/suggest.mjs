@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { git, listFiles, isTestFile } from './git.mjs';
-import { phpProject } from './packages.mjs';
+import { phpProject, nodeInstall } from './packages.mjs';
 
 // Files that are tests you can run (not helpers or fixtures that live next to them).
 const RUNNABLE = /\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]*\.py$|_test\.(go|py)$|_spec\.rb$|Tests?\.(java|cs|kt)$|Test\.php$/;
@@ -156,18 +156,55 @@ export function suggestPages(root, ch) {
   }
   if (!pages.size && !unnamed.length) return null;
 
-  let serve = null;
-  const pkgFile = join(root, 'package.json');
-  if (existsSync(pkgFile)) {
-    try {
-      const scripts = JSON.parse(readFileSync(pkgFile, 'utf8')).scripts ?? {};
-      const dev = scripts.dev ?? scripts.start ?? '';
-      const port = /\bvite\b/.test(dev) ? 5173 : /\bastro\b/.test(dev) ? 4321 : /\b(next|react-scripts|nuxt|remix)\b/.test(dev) ? 3000 : null;
-      if (port) serve = { command: `npm run ${scripts.dev ? 'dev' : 'start'}`, port };
-    } catch {}
-  }
   const list = [...pages].sort();
-  return { changed: [...changedPages, ...assets], pages: list, total: list.length, serve };
+  return { changed: [...changedPages, ...assets], pages: list, total: list.length, serve: devServer(root) };
+}
+
+/**
+ * An app that runs on its own server ("npm run dev" with Vite, Next.js, ...): { command, port }, or null. Not for
+ * PHP apps: there "npm run dev" only serves the styles and scripts, and the pages come from PHP.
+ */
+export function devServer(root) {
+  const pkgFile = join(root, 'package.json');
+  if (!existsSync(pkgFile) || existsSync(join(root, 'composer.json'))) return null;
+  try {
+    const scripts = JSON.parse(readFileSync(pkgFile, 'utf8')).scripts ?? {};
+    const dev = scripts.dev ?? scripts.start ?? '';
+    const tool = /\b(vite|astro|next|react-scripts|nuxt|remix)\b/.exec(dev)?.[1];
+    if (!tool) return null;
+    const command = `npm run ${scripts.dev ? 'dev' : 'start'}`;
+    return { command, port: { vite: 5173, astro: 4321 }[tool] ?? 3000, tool, install: nodeInstall(root)?.copy ?? null };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The address of the page a Next.js file draws: app/blog/page.tsx and pages/blog.tsx are /blog. Null for other
+ * files, and for pages with a [parameter] in their address, which need real values to show anything.
+ */
+export function nextRoute(path) {
+  const app = /^(?:src\/)?app\/(?:(.*)\/)?page\.(?:[cm]?[jt]sx?|mdx?)$/.exec(path);
+  const pages = /^(?:src\/)?pages\/(.+)\.(?:[cm]?[jt]sx?|mdx?)$/.exec(path);
+  let parts;
+  if (app) parts = (app[1] ?? '').split('/').filter((p) => p && !/^\(.*\)$/.test(p) && !p.startsWith('@'));
+  else if (pages && !/^api\//.test(pages[1]) && !/(^|\/)_[^/]*$/.test(pages[1])) parts = pages[1].split('/').filter((p) => p !== 'index');
+  else return null;
+  if (parts.some((p) => p.includes('['))) return null;
+  return `/${parts.join('/')}`;
+}
+
+/** The addresses to open on an app's own server: the pages this change draws, else the home page. */
+function serverPages(s, ch) {
+  const routes = new Set();
+  for (const f of s.serve.tool === 'next' ? ch.files : []) {
+    const r = f.status !== 'D' ? nextRoute(f.path) : null;
+    if (r) routes.add(r);
+  }
+  for (const p of s.pages) routes.add(`/${p.replace(/(^|\/)index\.html?$/i, '$1')}`);
+  // Shared styles or components (globals.css, a layout, a button) change other pages too: the home page shows them.
+  if (!routes.size || s.changed.some((f) => STYLE_OR_COMPONENT.test(f) && !nextRoute(f))) routes.add('/');
+  return [...routes].sort();
 }
 
 // "auto" photographs every page a change can make look different, up to MAX_AUTO_PAGES. Phone-size pictures
@@ -180,11 +217,25 @@ export const PHONE_UP_TO = 10;
  * - a list: exactly those pages;  - false: nothing;
  * - "auto": the pages this change can make look different (see suggestPages). Nothing when no page can, so a
  *   site with thousands of pages is still quick.
+ * An app with its own server (Vite, Next.js, ...) is started in each copy of the code, unless servers is false.
+ * link and setup are the project's settings.
  */
-export function shotPlan(setting, root, ch) {
+export function shotPlan(setting, root, ch, { link = [], setup, servers = true } = {}) {
+  // A dev server follows a linked node_modules back to the project folder: Next.js refuses it, and Vite would
+  // write its cache there. So each copy installs its own packages, unless the entry says how itself.
+  const ownPackages = (shot) => {
+    const install = shot.serve && shot.link === undefined && shot.setup === undefined ? nodeInstall(root)?.copy : null;
+    if (!install || ![].concat(link).includes('node_modules')) return shot;
+    return { ...shot, link: [].concat(link).filter((l) => l !== 'node_modules'), setup: [install, setup].filter(Boolean).join(' && ') };
+  };
   if (setting === false) return { list: [], off: true };
-  if (setting !== 'auto') return { list: [].concat(setting ?? []) };
+  if (setting !== 'auto') return { list: [].concat(setting ?? []).map(ownPackages) };
   const s = suggestPages(root, ch);
+  if (s?.serve && servers) {
+    const all = serverPages(s, ch);
+    const pages = all.slice(0, MAX_AUTO_PAGES);
+    return { list: [ownPackages({ serve: s.serve.command, port: s.serve.port, page: pages, phone: pages.length <= PHONE_UP_TO })], more: all.length - pages.length };
+  }
   if (!s?.pages.length) return { list: [], noPage: true };
   if (s.serve) return { list: [], serve: s.serve };
   const pages = s.pages.slice(0, MAX_AUTO_PAGES);

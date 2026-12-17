@@ -46,6 +46,7 @@ test('packages are installed with the tool the lock file belongs to, and package
     install({ 'package.json': pkg({ packageManager: 'pnpm@9.15.0+sha512.abc' }), 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" }).command,
     'npm install -g --force --no-audit --no-fund pnpm@9.15.0 && pnpm install --frozen-lockfile',
   );
+  assert.equal(install({ 'package.json': pkg(), 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" }).copy, 'pnpm install --frozen-lockfile', 'one more copy needs only the install');
   assert.match(install({ 'package.json': pkg(), 'pnpm-lock.yaml': "lockfileVersion: '6.0'\n" }).command, / pnpm@8 && /);
   assert.match(install({ 'package.json': pkg(), 'pnpm-lock.yaml': 'lockfileVersion: 5.4\n' }).command, / pnpm@7 && /);
 

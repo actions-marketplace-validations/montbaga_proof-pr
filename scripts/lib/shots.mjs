@@ -197,7 +197,7 @@ export async function shots(cwd, opts = {}) {
             for (const [viewName, view] of views) {
               const key = `${page}|${viewName}`;
               raw[key] ??= {};
-              const url = `http://127.0.0.1:${server.port}/${page.replace(/^\/+/, '')}`;
+              const url = `http://${server.host}:${server.port}/${page.replace(/^\/+/, '')}`;
               raw[key][side] = await browser.shoot(url, shotOptions(view));
               // The new page is photographed twice: what differs between the two changes on every load.
               if (side === 'after' && raw[key].after.png) raw[key].afterAgain = (await browser.shoot(url, shotOptions(view))).png;

@@ -156,8 +156,10 @@ export async function writeNote(cwd, { base, test, noShots = false, reuseOnly = 
   // 2. Screenshots: reuse, or take them when pages change and a browser is here.
   let shot = latestRecord(root, 'shots', ids);
   if (!shot && !reuseOnly && !noShots && findBrowser()) {
-    // With no setting, the same as "auto": only the pages this change touches.
-    for (const w of shotPlan(cfg.shots ?? 'auto', root, ch).list) {
+    // With no setting, the same as "auto": only the pages this change touches. An app's own server is started only
+    // when the project set "auto" itself.
+    const plan = shotPlan(cfg.shots ?? 'auto', root, ch, { link: cfg.link, setup: cfg.setup, servers: cfg.shots === 'auto' });
+    for (const w of plan.list) {
       try {
         log(`Taking screenshots of ${[].concat(w.page).join(', ')}`);
         shot = (await shots(root, { ...w, base, link: w.link ?? cfg.link ?? [], setup: w.setup ?? cfg.setup })).record;

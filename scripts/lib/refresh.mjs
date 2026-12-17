@@ -126,7 +126,7 @@ export async function refresh({ cwd, pr, base, api, env = process.env, post = tr
     const hint = info.tests?.whole ? ` for example \`"test": "${info.tests.whole}"\`` : '';
     sections.push(['Proof', `No test command is set. Add "test" to \`${CONFIG_FILE}\`${hint}.`]);
   }
-  const shotsPlan = shotPlan(cfg.shots ?? [], root, ch);
+  const shotsPlan = shotPlan(cfg.shots ?? [], root, ch, { link: cfg.link, setup: cfg.setup });
   for (const s of shotsPlan.list) {
     try {
       const r = await shots(root, { ...s, base: baseRef, setup: s.setup ?? cfg.setup, link: s.link ?? cfg.link ?? [] });
@@ -137,13 +137,6 @@ export async function refresh({ cwd, pr, base, api, env = process.env, post = tr
     }
   }
   if (shotsPlan.noPage) sections.push(['Screenshots', 'No web page changed in this pull request, so there are no screenshots.']);
-  if (shotsPlan.serve) {
-    const { command, port } = shotsPlan.serve;
-    sections.push([
-      'Screenshots',
-      `This app runs on its own server, so pages cannot be found by themselves. To photograph it, set \`"shots": [{ "serve": "${command}", "port": ${port}, "page": "/" }]\` in \`${CONFIG_FILE}\`.`,
-    ]);
-  }
   sections.push(['Risk', info.riskBlock]);
 
   const checks = [

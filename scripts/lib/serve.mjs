@@ -70,13 +70,15 @@ export function serveFolder(dir) {
   });
 }
 
+/** The address a server answers on: 127.0.0.1, or ::1 when it listens on a "localhost" that means IPv6 (like Vite). */
 async function answers(port) {
-  try {
-    await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(1500) });
-    return true;
-  } catch {
-    return false;
+  for (const host of ['127.0.0.1', '[::1]']) {
+    try {
+      await fetch(`http://${host}:${port}/`, { signal: AbortSignal.timeout(1500) });
+      return host;
+    } catch {}
   }
+  return null;
 }
 
 function stopTree(child) {
@@ -103,7 +105,8 @@ export async function startServer(command, { cwd, port, timeoutMs = 90000 }) {
   for (const k of [...SECRET_ENV, ...AI_KEY_ENV]) delete env[k];
   const child = spawn(command, { cwd, env, shell: true, stdio: 'ignore', detached: process.platform !== 'win32', windowsHide: true });
   const deadline = Date.now() + timeoutMs;
-  while (!(await answers(port))) {
+  let host;
+  while (!(host = await answers(port))) {
     if (child.exitCode !== null) throw new Error(`The server command stopped before it answered on port ${port}.`);
     if (Date.now() > deadline) {
       stopTree(child);
@@ -113,6 +116,7 @@ export async function startServer(command, { cwd, port, timeoutMs = 90000 }) {
   }
   return {
     port,
+    host,
     async close() {
       stopTree(child);
       for (let i = 0; i < 40 && (await answers(port)); i++) await new Promise((r) => setTimeout(r, 250));

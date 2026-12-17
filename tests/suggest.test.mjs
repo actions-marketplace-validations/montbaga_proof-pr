@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { suggestTests, suggestPages, detectRunner, isRunnableTest, shotPlan, MAX_AUTO_PAGES } from '../scripts/lib/suggest.mjs';
+import { suggestTests, suggestPages, detectRunner, isRunnableTest, shotPlan, nextRoute, devServer, MAX_AUTO_PAGES } from '../scripts/lib/suggest.mjs';
 import { changeSet } from '../scripts/lib/git.mjs';
 import { gatherInfo, formatInfo } from '../scripts/lib/info.mjs';
 import { makeRepo } from './helpers.mjs';
@@ -129,6 +129,90 @@ test('"auto" photographs every changed page up to 100, phone size too for up to 
     assert.equal(plan.more, 20);
   } finally {
     big.cleanup();
+  }
+});
+
+test('Next.js files are turned into the address of the page they draw', () => {
+  const cases = {
+    'app/page.tsx': '/',
+    'app/blog/page.tsx': '/blog',
+    'src/app/(shop)/cart/page.jsx': '/cart',
+    'app/@modal/login/page.tsx': '/login',
+    'app/docs/page.mdx': '/docs',
+    'pages/index.tsx': '/',
+    'pages/about.tsx': '/about',
+    'src/pages/blog/index.js': '/blog',
+    'app/posts/[id]/page.tsx': null,
+    'pages/posts/[slug].tsx': null,
+    'pages/_app.tsx': null,
+    'pages/api/hello.ts': null,
+    'app/layout.tsx': null,
+    'components/Nav.tsx': null,
+  };
+  for (const [file, route] of Object.entries(cases)) assert.equal(nextRoute(file), route, file);
+});
+
+test('an app with its own server is photographed on it: the pages the change draws, else the home page', () => {
+  const app = (pkg, files, change) => {
+    const r = makeRepo();
+    r.g('checkout', '-q', 'main');
+    r.write('package.json', JSON.stringify(pkg));
+    for (const [f, text] of Object.entries(files)) r.write(f, text);
+    r.commit('app');
+    r.g('checkout', '-q', 'fix');
+    r.g('merge', '-q', '--no-edit', 'main');
+    change(r);
+    r.commit('change');
+    return r;
+  };
+  const next = { scripts: { dev: 'next dev' }, dependencies: { next: '^16.0.0' } };
+  const nextFiles = { 'app/page.tsx': 'x', 'app/blog/page.tsx': 'x', 'components/Nav.tsx': 'x', 'lib/db.ts': 'x' };
+  const plan = (r) => shotPlan('auto', r.dir, changeSet(r.dir, 'main'));
+  const cases = [
+    [next, nextFiles, (r) => (r.write('app/blog/page.tsx', 'y'), r.write('lib/db.ts', 'y')), ['/blog']],
+    [next, nextFiles, (r) => (r.write('app/blog/page.tsx', 'y'), r.write('components/Nav.tsx', 'y')), ['/', '/blog'], 'a shared part shows on the home page'],
+    [next, nextFiles, (r) => r.write('components/Nav.tsx', 'y'), ['/']],
+    [{ scripts: { dev: 'vite' } }, { 'index.html': '<div id="root">', 'src/App.tsx': 'x' }, (r) => r.write('src/App.tsx', 'y'), ['/']],
+    // A pages folder means addresses only in Next.js.
+    [{ scripts: { dev: 'vite' } }, { 'index.html': '<div id="root">', 'src/pages/Home.tsx': 'x' }, (r) => r.write('src/pages/Home.tsx', 'y'), ['/']],
+  ];
+  for (const [pkg, files, change, pages] of cases) {
+    const r = app(pkg, files, change);
+    try {
+      const port = pkg.scripts.dev === 'vite' ? 5173 : 3000;
+      assert.deepEqual(plan(r), { list: [{ serve: 'npm run dev', port, page: pages, phone: true }], more: 0 });
+    } finally {
+      r.cleanup();
+    }
+  }
+  // A linked node_modules becomes an install in each copy; the project's own setup still runs after it.
+  const own = app(next, { ...nextFiles, 'package-lock.json': '{}' }, (r) => r.write('app/page.tsx', 'y'));
+  try {
+    const ch = changeSet(own.dir, 'main');
+    const [shot] = shotPlan('auto', own.dir, ch, { link: ['node_modules', 'data'], setup: 'npx prisma generate' }).list;
+    assert.deepEqual([shot.page, shot.link, shot.setup], [['/'], ['data'], 'npm ci && npx prisma generate']);
+    assert.deepEqual(shotPlan('auto', own.dir, ch, { link: ['node_modules'], servers: false }).list, [], 'no server unless the project asked for "auto"');
+    // Pages set by hand get the same, unless they say how to get the packages themselves.
+    const byHand = [{ serve: 'npm run dev', port: 3000, page: '/shop' }, { serve: 'npm run dev', port: 3000, page: '/', setup: 'make' }, { page: 'a.html' }];
+    assert.deepEqual(
+      shotPlan(byHand, own.dir, ch, { link: ['node_modules'] }).list.map((s) => [s.link, s.setup]),
+      [[[], 'npm ci'], [undefined, 'make'], [undefined, undefined]],
+    );
+  } finally {
+    own.cleanup();
+  }
+  const data = app(next, nextFiles, (r) => r.write('lib/db.ts', 'y'));
+  try {
+    assert.deepEqual(plan(data), { list: [], noPage: true }, 'code no page draws');
+  } finally {
+    data.cleanup();
+  }
+  // Laravel's "npm run dev" serves only styles and scripts; its pages come from PHP.
+  const laravel = app({ scripts: { dev: 'vite' } }, { 'composer.json': '{}', 'resources/css/app.css': 'x' }, (r) => r.write('resources/css/app.css', 'y'));
+  try {
+    assert.equal(devServer(laravel.dir), null);
+  } finally {
+    laravel.cleanup();
   }
 });
 
