@@ -55,8 +55,9 @@ export function findRisks(ch, rules) {
   const oneWay = [];
   const wide = [];
   const seen = new Set();
+  // A file is listed once per list, with the first rule that matched it.
   const add = (list, file, why) => {
-    const key = `${list === oneWay ? 1 : 2}|${file}|${why}`;
+    const key = `${list === oneWay ? 1 : 2}|${file}`;
     if (seen.has(key)) return;
     seen.add(key);
     list.push({ file, why });

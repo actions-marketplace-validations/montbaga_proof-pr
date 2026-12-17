@@ -4,6 +4,7 @@ import { matchGlob } from '../scripts/lib/glob.mjs';
 import { gatherInfo, formatInfo } from '../scripts/lib/info.mjs';
 import { parseDiff, baseLabel } from '../scripts/lib/git.mjs';
 import { findSecrets } from '../scripts/lib/secrets.mjs';
+import { findRisks, DEFAULT_RULES } from '../scripts/lib/rules.mjs';
 import { makeRepo } from './helpers.mjs';
 
 test('glob matching', () => {
@@ -15,6 +16,12 @@ test('glob matching', () => {
   assert.ok(matchGlob('app/package-lock.json', '{package-lock.json,yarn.lock}'));
   assert.ok(matchGlob('.env.local', '{.env,.env.*}'));
   assert.ok(!matchGlob('src/env.js', '{.env,.env.*}'));
+});
+
+test('a migration that is also a .sql file is listed once', () => {
+  const ch = { files: [{ path: 'db/migrations/001_cart_total.sql', status: 'A' }], added: [], removed: [] };
+  const { oneWay } = findRisks(ch, { ...DEFAULT_RULES, source: 'built-in rules' });
+  assert.deepEqual(oneWay, [{ file: 'db/migrations/001_cart_total.sql', why: 'database migration: changes to stored data are hard to undo' }]);
 });
 
 test('fake keys are not secrets, real-looking ones are', () => {
