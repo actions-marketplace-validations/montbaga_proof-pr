@@ -3,17 +3,21 @@ import { join, dirname } from 'node:path';
 import { repoRoot, git, currentBranch, short, commonDir } from './git.mjs';
 import { checkNote } from './check.mjs';
 import { ASSETS_BRANCH } from './github.mjs';
-import { detect, connect, upsert, ciDefaults, defaultNotePath, nowhere } from './scm.mjs';
+import { detect, connect, upsert, pictureComment, ciDefaults, defaultNotePath, nowhere } from './scm.mjs';
 import { shotFiles } from './shots.mjs';
 import { previewPage } from './preview.mjs';
 
-/** Upload the pictures a note links to, and swap each local link for its real link. */
-export async function publishPictures(client, { root, text, number }) {
+/**
+ * Upload the pictures a note links to, and swap each local link for its real link. marker and me say which comment
+ * the text goes into, for sites that attach pictures to that comment.
+ */
+export async function publishPictures(client, { root, text, number, marker, me }) {
   const { found } = shotFiles(root, text);
   if (!found.length) return text;
+  const comment = client.picturesOnComment ? await pictureComment(client, number, { marker, me }) : undefined;
   const urls = await client.uploadPictures(
     found.map((p) => ({ path: `shots/${p.id}/${p.name}`, data: readFileSync(p.file) })),
-    { number },
+    { number, comment },
   );
   let out = text;
   for (const p of found) out = out.split(p.link).join(urls[`shots/${p.id}/${p.name}`]);
@@ -55,7 +59,7 @@ export async function postNote({ cwd, file, pr, yes = false, base, api, env = pr
       repo: where.display,
       kind: where.kind,
       pictures: pictures.map((p) => p.file),
-      assetsBranch: ['github', 'gitea', 'bitbucket'].includes(where.kind) ? ASSETS_BRANCH : null,
+      assetsBranch: ['github', 'bitbucket'].includes(where.kind) ? ASSETS_BRANCH : null,
       page,
     };
   }

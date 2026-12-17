@@ -1,6 +1,5 @@
 import { run } from './run.mjs';
-import { makeRest, inBatches } from './rest.mjs';
-import { ASSETS_BRANCH } from './github.mjs';
+import { makeRest } from './rest.mjs';
 
 /** Gitea and Forgejo Actions also set GITHUB_ACTIONS=true. Their API address (…/api/v1) tells them apart from GitHub. */
 export function inGiteaActions(env = process.env) {
@@ -48,53 +47,9 @@ export function makeGiteaApi(token, base, fetchImpl = globalThis.fetch, { retryW
   return makeRest({ name: 'Gitea', base, auth: `token ${token}`, fetchImpl, retryWaitMs, onceFor: /\/comments$/ });
 }
 
-const notFound = (e) => e.status === 404;
-
-/**
- * Pictures go on their own branch (never the pull request's), like on GitHub, and links point at the exact commit.
- * A picture saved earlier in the same run (the checks comment and the note share pictures) is not saved again.
- */
-async function savePictures(api, { r, web, files }) {
-  const out = {};
-  const path = (p) => p.split('/').map(encodeURIComponent).join('/');
-  const link = (sha, p) => `${web}/raw/commit/${sha}/${path(p)}`;
-  const branchExists = async () => {
-    try {
-      await api('GET', `${r}/branches/${ASSETS_BRANCH}`);
-      return true;
-    } catch (e) {
-      if (notFound(e)) return false;
-      throw e;
-    }
-  };
-  const save = async (batch) => {
-    const res = await api('POST', `${r}/contents`, {
-      message: 'proof-pr: screenshots for a pull request comment',
-      ...((await branchExists()) ? { branch: ASSETS_BRANCH } : { new_branch: ASSETS_BRANCH }),
-      files: batch.map((f) => ({ operation: 'create', path: f.path, content: f.data.toString('base64') })),
-    });
-    for (const f of batch) out[f.path] = link(res.commit.sha, f.path);
-  };
-  for (const batch of inBatches(files, 4 * 1024 * 1024)) {
-    try {
-      await save(batch);
-    } catch (e) {
-      if (e.status !== 422 && e.status !== 409) throw e;
-      const missing = [];
-      for (const f of batch) {
-        try {
-          const c = await api('GET', `${r}/contents/${path(f.path)}?ref=${ASSETS_BRANCH}`);
-          out[f.path] = c.last_commit_sha ? link(c.last_commit_sha, f.path) : `${web}/raw/branch/${ASSETS_BRANCH}/${path(f.path)}`;
-        } catch (err) {
-          if (!notFound(err)) throw err;
-          missing.push(f);
-        }
-      }
-      if (missing.length) await save(missing);
-    }
-  }
-  return out;
-}
+// A picture's name says where it came from, like "shots-<id>-home-desktop-after.png". Only these are ever removed.
+const pictureName = (path) => path.replace(/[\\/]/g, '-');
+const OWN_PICTURE = /^shots-[0-9a-f]+-[^/\\]+\.png$/;
 
 /** Pull requests and their comments on Gitea or Forgejo, in the shape the rest of proof-pr uses. */
 export function giteaClient(api, { owner, repo, server }) {
@@ -131,13 +86,43 @@ export function giteaClient(api, { owner, repo, server }) {
     },
     async createComment(number, body) {
       const c = await api('POST', `${r}/issues/${number}/comments`, { body });
-      return { url: c.html_url ?? commentUrl(number, c.id) };
+      return { id: c.id, url: c.html_url ?? commentUrl(number, c.id) };
     },
     async updateComment(number, id, body) {
       const c = await api('PATCH', `${r}/issues/comments/${id}`, { body });
+      // Pictures from earlier pushes that the comment no longer shows are removed from it.
+      try {
+        for (const a of (await api('GET', `${r}/issues/comments/${id}/assets`)) ?? []) {
+          if (OWN_PICTURE.test(a.name ?? '') && !body.includes(a.browser_download_url)) {
+            await api('DELETE', `${r}/issues/comments/${id}/assets/${a.id}`);
+          }
+        }
+      } catch {}
       return { url: c?.html_url ?? commentUrl(number, id) };
     },
-    uploadPictures: (files) => savePictures(api, { r, web, files }),
+    /**
+     * Pictures are attached to proof-pr's own comment. A run started by a pull request may not write to the
+     * repository on Forgejo, but it may attach files to its own comment. A picture already attached is reused.
+     */
+    picturesOnComment: true,
+    async uploadPictures(files, { comment } = {}) {
+      if (!comment) throw new Error('Gitea and Forgejo need a comment to attach the pictures to.');
+      const assets = `${r}/issues/comments/${comment}/assets`;
+      const attached = (await api('GET', assets)) ?? [];
+      const out = {};
+      for (const f of files) {
+        const name = pictureName(f.path);
+        let a = attached.find((x) => x.name === name);
+        if (!a) {
+          const form = new FormData();
+          form.append('attachment', new Blob([f.data], { type: 'image/png' }), name);
+          a = await api('POST', `${assets}?name=${encodeURIComponent(name)}`, form);
+          attached.push(a);
+        }
+        out[f.path] = a.browser_download_url;
+      }
+      return out;
+    },
     async reply(number, body) {
       await api('POST', `${r}/issues/${number}/comments`, { body });
     },

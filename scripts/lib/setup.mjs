@@ -186,6 +186,7 @@ export function giteaWorkflow({ node, shots }) {
 #   /proof-pr          checks, plus a new note written by your AI model
 #   /proof-pr refresh  checks only
 # The jobs run in the node:22-bookworm container. If your runners have no "ubuntu-latest" label, change runs-on.
+# Screenshots are attached to the comment, so the run never writes to the repository.
 # The AI model is chosen in .proof-pr.json ("ai"). To update the tool, run setup-ci again.
 name: proof-pr
 
@@ -196,7 +197,7 @@ on:
     types: [created]
 
 permissions:
-  contents: ${shots ? 'write   # only to save screenshots on the proof-pr-assets branch' : 'read'}
+  contents: read
   pull-requests: write
   issues: write
 

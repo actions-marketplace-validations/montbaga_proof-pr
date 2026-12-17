@@ -210,7 +210,7 @@ export async function refresh({ cwd, pr, base, api, env = process.env, post = tr
   }
 
   try {
-    body = await publishPictures(client, { root, text: body, number: prNumber });
+    body = await publishPictures(client, { root, text: body, number: prNumber, marker: AUTO_MARKER, me });
   } catch (e) {
     body = body.replace(SHOT_LINK, '(picture not uploaded)');
     body += `\n\nScreenshots could not be uploaded (${e.message}).`;
@@ -264,7 +264,7 @@ export async function postNoteIntoChecks({ cwd, file, pr, base, api, env = proce
   let body = own.body.replace(STATUS_RE, () => `${STATUS_START}\n${exactly(head)}\n${STATUS_END}`);
   body = EXPLAIN_RE.test(body) ? body.replace(EXPLAIN_RE, () => block) : body.replace(STATUS_END, () => `${STATUS_END}\n\n${block}`);
   if (body.length > MAX_COMMENT) return { status: 'no-comment', check, reason: 'The note and the checks together are too long for one comment.' };
-  body = await publishPictures(client, { root, text: body, number });
+  body = await publishPictures(client, { root, text: body, number, marker: AUTO_MARKER, me });
   const r = await client.updateComment(number, own.id, body);
   // Separate notes are never deleted: a pipeline may post with a person's own login (GitLab), and then a note
   // that person posted from their computer would look like proof-pr's own.

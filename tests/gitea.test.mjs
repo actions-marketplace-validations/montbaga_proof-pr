@@ -4,7 +4,7 @@ import { writeFileSync, mkdirSync, readFileSync, mkdtempSync, rmSync } from 'nod
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseGiteaRemote, makeGiteaApi, inGiteaActions } from '../scripts/lib/gitea.mjs';
-import { detect, connect } from '../scripts/lib/scm.mjs';
+import { detect, connect, upsert } from '../scripts/lib/scm.mjs';
 import { postNote, publishPictures } from '../scripts/lib/post.mjs';
 import { refresh, AUTO_MARKER } from '../scripts/lib/refresh.mjs';
 import { gate } from '../scripts/lib/gate.mjs';
@@ -24,12 +24,30 @@ const giteaRun = (extra = {}) => ({
   ...extra,
 });
 
-function fakeGitea({ headSha, me = 'gitea-actions', comments = [], draft = false, branchExists = false, existing = {} } = {}) {
+function fakeGitea({ headSha, me = 'gitea-actions', comments = [], draft = false } = {}) {
   const calls = [];
   const r = '/repos/acme/widgets';
+  const assets = new Map(); // comment id -> its attachments
+  let nextAsset = 1;
   const pr = () => ({ number: 7, draft, head: { sha: headSha, ref: 'fix', repo: { full_name: 'acme/widgets' } }, base: { ref: 'main' }, html_url: 'https://git.example.org/acme/widgets/pulls/7' });
   const api = async (method, path, body) => {
     calls.push(`${method} ${path}`);
+    const asset = /^\/repos\/acme\/widgets\/issues\/comments\/(\d+)\/assets(?:\/(\d+))?(?:\?name=(.+))?$/.exec(path);
+    if (asset) {
+      const list = assets.get(Number(asset[1])) ?? [];
+      assets.set(Number(asset[1]), list);
+      if (method === 'GET') return [...list];
+      if (method === 'POST') {
+        assert.ok(body instanceof FormData, 'a picture is sent as a file');
+        const a = { id: nextAsset, name: decodeURIComponent(asset[3]), browser_download_url: `https://git.example.org/attachments/uuid-${nextAsset++}` };
+        list.push(a);
+        return a;
+      }
+      if (method === 'DELETE') {
+        list.splice(list.findIndex((a) => a.id === Number(asset[2])), 1);
+        return {};
+      }
+    }
     if (path === '/user') return { login: me };
     if (path === `${r}/pulls/7`) return pr();
     if (path === `${r}/pulls?state=open&page=1&limit=50`) return [{ number: 6, head: { ref: 'fix', repo: { full_name: 'stranger/widgets' } } }, null, pr()];
@@ -44,32 +62,9 @@ function fakeGitea({ headSha, me = 'gitea-actions', comments = [], draft = false
       c.body = body.body;
       return c;
     }
-    if (path === `${r}/branches/proof-pr-assets`) {
-      if (branchExists) return { name: 'proof-pr-assets' };
-      const e = new Error('Gitea said 404: not found');
-      e.status = 404;
-      throw e;
-    }
-    if (method === 'POST' && path === `${r}/contents`) {
-      const clash = body.files.find((f) => existing[f.path]);
-      if (clash) {
-        const e = new Error('Gitea said 422: repository file already exists');
-        e.status = 422;
-        throw e;
-      }
-      branchExists = true;
-      return { commit: { sha: 'c0ffee' } };
-    }
-    if (method === 'GET' && path.startsWith(`${r}/contents/`)) {
-      const file = decodeURIComponent(path.slice(`${r}/contents/`.length).split('?')[0]);
-      if (existing[file]) return { path: file, last_commit_sha: existing[file] };
-      const e = new Error('Gitea said 404: not found');
-      e.status = 404;
-      throw e;
-    }
     throw new Error(`unexpected call ${method} ${path}`);
   };
-  return { api, calls, comments, saved: () => branchExists };
+  return { api, calls, comments, assets };
 }
 
 test('tells Gitea and Forgejo Actions apart from GitHub Actions, so the login never goes to GitHub', () => {
@@ -150,32 +145,42 @@ test('Gitea: posts the note as one pull request comment, then updates that same 
   }
 });
 
-test('Gitea: pictures are saved on their own branch, and a picture saved earlier in the run is reused', async () => {
+test("Gitea and Forgejo: pictures are attached to proof-pr's own comment, reused, and removed once not shown", async () => {
   const r = makeRepo();
   try {
     r.g('remote', 'add', 'origin', 'https://codeberg.org/acme/widgets.git');
-    const id = 'cccccccccccc';
-    mkdirSync(shotsDir(r.dir, id), { recursive: true });
     const png = encodePng({ width: 1, height: 1, data: new Uint8Array([5, 5, 5, 255]) });
-    writeFileSync(join(shotsDir(r.dir, id), 'home-desktop-after.png'), png);
-    writeFileSync(join(shotsDir(r.dir, id), 'home-phone-after.png'), png);
-    const text = `![After](proof-pr-shot://${id}/home-desktop-after.png) ![Phone](proof-pr-shot://${id}/home-phone-after.png)`;
-
+    const pictures = (id, names) => {
+      mkdirSync(shotsDir(r.dir, id), { recursive: true });
+      for (const n of names) writeFileSync(join(shotsDir(r.dir, id), n), png);
+      return `${AUTO_MARKER}\n\n${names.map((n) => `![${n}](proof-pr-shot://${id}/${n})`).join(' ')}`;
+    };
+    const id = 'cccccccccccc';
+    const text = pictures(id, ['home-desktop-after.png', 'home-phone-after.png']);
     const gt = fakeGitea();
     const { client } = connect(r.dir, { env: {}, api: gt.api });
-    const out = await publishPictures(client, { root: r.dir, text });
-    assert.equal(
-      out,
-      `![After](https://codeberg.org/acme/widgets/raw/commit/c0ffee/shots/${id}/home-desktop-after.png) ![Phone](https://codeberg.org/acme/widgets/raw/commit/c0ffee/shots/${id}/home-phone-after.png)`,
-    );
-    assert.equal(gt.saved(), true, 'the proof-pr-assets branch was made');
+    const opts = { root: r.dir, number: 7, marker: AUTO_MARKER, me: 'gitea-actions' };
 
-    // The note in the same run links the same pictures: they are found, not saved twice.
-    const again = fakeGitea({ branchExists: true, existing: { [`shots/${id}/home-desktop-after.png`]: 'beef01' } });
-    const { client: c2 } = connect(r.dir, { env: {}, api: again.api });
-    const out2 = await publishPictures(c2, { root: r.dir, text });
-    assert.match(out2, /raw\/commit\/beef01\/shots\/cccccccccccc\/home-desktop-after\.png/);
-    assert.match(out2, /raw\/commit\/c0ffee\/shots\/cccccccccccc\/home-phone-after\.png/);
+    // No comment yet: proof-pr makes its comment first, so the pictures have one to belong to.
+    const body = await publishPictures(client, { ...opts, text });
+    assert.equal(gt.comments.length, 1);
+    const own = gt.comments[0];
+    assert.ok(own.body.startsWith(AUTO_MARKER));
+    assert.deepEqual(gt.assets.get(own.id).map((a) => a.name), [`shots-${id}-home-desktop-after.png`, `shots-${id}-home-phone-after.png`]);
+    assert.equal(body, `${AUTO_MARKER}\n\n![home-desktop-after.png](https://git.example.org/attachments/uuid-1) ![home-phone-after.png](https://git.example.org/attachments/uuid-2)`);
+    assert.ok(!gt.calls.some((c) => /contents|branches/.test(c)), 'nothing is written to the repository');
+    assert.equal((await upsert(client, 7, body, { marker: AUTO_MARKER, me: 'gitea-actions' })).action, 'updated', 'the same comment is filled in');
+    assert.equal(gt.comments.length, 1);
+
+    // The note in the same run shows the same pictures: they are reused, not attached twice.
+    assert.equal(await publishPictures(client, { ...opts, text }), body);
+    assert.equal(gt.assets.get(own.id).length, 2);
+
+    // A later push: pictures the comment no longer shows are removed. A file proof-pr did not name is left alone.
+    gt.assets.get(own.id).push({ id: 99, name: 'design.pdf', browser_download_url: 'https://git.example.org/attachments/other' });
+    const next = await publishPictures(client, { ...opts, text: pictures('dddddddddddd', ['home-desktop-after.png']) });
+    await upsert(client, 7, next, { marker: AUTO_MARKER, me: 'gitea-actions' });
+    assert.deepEqual(gt.assets.get(own.id).map((a) => a.name), ['design.pdf', 'shots-dddddddddddd-home-desktop-after.png']);
   } finally {
     r.cleanup();
   }
@@ -211,13 +216,14 @@ test('Gitea Actions: one automatic comment per pull request, and the comment say
   }
 });
 
-test('Gitea Actions: "/proof-pr" from a team member is checked with Gitea, never GitHub', async () => {
+/** Runs the gate as Gitea Actions would, for a "/proof-pr" comment by someone with these permissions. */
+async function giteaGate(permissions) {
   const dir = mkdtempSync(join(tmpdir(), 'proof-pr-gate-'));
   try {
     writeFileSync(
       join(dir, 'event.json'),
       JSON.stringify({
-        repository: { full_name: 'acme/widgets' },
+        repository: { full_name: 'acme/widgets', permissions },
         issue: { number: 7, pull_request: { merged: false } },
         comment: { id: 55, body: '/proof-pr', user: { login: 'alice' } },
       }),
@@ -227,7 +233,8 @@ test('Gitea Actions: "/proof-pr" from a team member is checked with Gitea, never
     const fetchImpl = async (url, init) => {
       seen.push([init.method, url, init.headers.Authorization]);
       const json = (status, data) => ({ ok: status < 300, status, headers: { get: () => null }, text: async () => JSON.stringify(data) });
-      if (url.endsWith('/collaborators/alice/permission')) return json(200, { permission: 'owner' });
+      // As on a real server: the run's login is not an admin, so it may not ask what someone else may do.
+      if (url.endsWith('/collaborators/alice/permission')) return json(403, { message: 'Only admins can query all permissions' });
       if (url.endsWith('/issues/comments/55/reactions')) return json(201, { content: 'eyes' });
       if (url.endsWith('/pulls/7')) return json(200, { number: 7, head: { sha: 'abc', repo: { full_name: 'acme/widgets' } }, base: { ref: 'main' } });
       if (url.endsWith('/issues/7/comments')) return json(201, { id: 1 });
@@ -235,24 +242,37 @@ test('Gitea Actions: "/proof-pr" from a team member is checked with Gitea, never
     };
     const realFetch = globalThis.fetch;
     globalThis.fetch = fetchImpl;
-    let res;
     try {
-      res = await gate({ env });
+      const res = await gate({ env });
+      return { res, seen, out: readFileSync(join(dir, 'out.txt'), 'utf8') };
     } finally {
       globalThis.fetch = realFetch;
     }
-    assert.equal(res.run, 'true');
-    assert.equal(res.note, 'skip', 'no AI key: the checks only');
-    assert.ok(seen.length > 0);
-    for (const [, url, auth] of seen) {
-      assert.ok(url.startsWith('https://git.example.org/api/v1/'), `${url} is on the Gitea server`);
-      assert.equal(auth, 'token gitea-token');
-    }
-    const reply = seen.find(([m, u]) => m === 'POST' && u.endsWith('/issues/7/comments'));
-    assert.ok(reply, 'says the AI note is off');
-    assert.match(readFileSync(join(dir, 'out.txt'), 'utf8'), /run=true/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('Gitea Actions: "/proof-pr" from someone who can write runs, checked with Gitea, never GitHub', async () => {
+  const { res, seen, out } = await giteaGate({ admin: false, push: true, pull: true });
+  assert.equal(res.run, 'true');
+  assert.equal(res.note, 'skip', 'no AI key: the checks only');
+  assert.match(out, /run=true/);
+  assert.ok(seen.length > 0);
+  for (const [, url, auth] of seen) {
+    assert.ok(url.startsWith('https://git.example.org/api/v1/'), `${url} is on the Gitea server`);
+    assert.equal(auth, 'token gitea-token');
+  }
+  assert.ok(!seen.some(([, u]) => u.includes('/permission')), 'the permissions come from the event, not a call the run may not make');
+  assert.ok(seen.find(([m, u]) => m === 'POST' && u.endsWith('/issues/7/comments')), 'says the AI note is off');
+});
+
+test('Gitea Actions: "/proof-pr" from someone who can only read, or with no permissions in the event, does not run', async () => {
+  for (const permissions of [{ admin: false, push: false, pull: true }, undefined]) {
+    const { res, seen } = await giteaGate(permissions);
+    assert.equal(res.run, 'false', JSON.stringify(permissions));
+    assert.match(res.why, /alice does not have write access/);
+    assert.ok(!seen.some(([m]) => m === 'POST'), 'no reaction and no reply');
   }
 });
 
@@ -269,7 +289,8 @@ test('setup-ci for Gitea: the workflow passes only the Gitea token, and the AI s
     assert.match(wf, /container: node:22-bookworm/);
     assert.match(wf, /uses: actions\/checkout@v4/);
     assert.match(wf, /apt-get install -y -qq --no-install-recommends chromium/, 'screenshots need a browser in the container');
-    assert.match(wf, /contents: write/);
+    assert.match(wf, /contents: read/);
+    assert.doesNotMatch(wf, /contents: write/, 'the pictures are attachments, so the run never writes to the repository');
     assert.doesNotMatch(wf, /GH_TOKEN|GITHUB_TOKEN/, 'no login meant for GitHub');
     assert.match(wf, /PROOF_PR_GITEA_TOKEN: \$\{\{ secrets\.GITEA_TOKEN \}\}/);
     const aiStep = wf.slice(wf.indexOf('Write the note with your AI model'), wf.indexOf('Post the note'));
@@ -297,4 +318,9 @@ test('Gitea API: the login goes to the Gitea server only, and a new comment is n
   const flaky = makeGiteaApi('tok', 'https://git.example.org/api/v1/', async () => (calls++, answer(calls < 3 ? 503 : 200)), { retryWaitMs: 1 });
   assert.deepEqual(await flaky('GET', '/user'), { id: 7 });
   assert.equal(calls, 3);
+
+  // A long answer with git's output, as Forgejo gives it, becomes one short line for the comment.
+  const git = "PushRejected Error: exit status 1 - remote: \nremote: Forgejo: User 'bot' is not allowed to push.   \nremote: Forgejo: User 'bot' is not allowed to push.   \n";
+  const refusing = makeGiteaApi('tok', 'https://git.example.org/api/v1', async () => ({ ok: false, status: 403, headers: { get: () => null }, text: async () => JSON.stringify({ message: git }) }));
+  await assert.rejects(refusing('GET', '/user'), (e) => e.message === "Gitea said 403: PushRejected Error: exit status 1 - remote: Forgejo: User 'bot' is not allowed to push.");
 });

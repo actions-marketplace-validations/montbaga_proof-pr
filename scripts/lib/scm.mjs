@@ -125,7 +125,7 @@ export function connect(root, { env = process.env, api } = {}) {
           where,
           client: null,
           reason:
-            'No Gitea or Forgejo login found. In Actions, pass the run\'s token as PROOF_PR_GITEA_TOKEN; on your computer set PROOF_PR_GITEA_TOKEN (an access token that can write issues and repository), or push once with git so it saves your login.',
+            'No Gitea or Forgejo login found. In Actions, pass the run\'s token as PROOF_PR_GITEA_TOKEN; on your computer set PROOF_PR_GITEA_TOKEN (an access token with the scopes write:issue and read:repository), or push once with git so it saves your login.',
         };
       }
       api = makeGiteaApi(login.token, where.apiBase);
@@ -179,10 +179,24 @@ export function connect(root, { env = process.env, api } = {}) {
 
 export const nowhere = `The "origin" remote is not on ${PLATFORMS}, so there is nowhere to post. On your own Gitea or Forgejo server, set PROOF_PR_PLATFORM=gitea.`;
 
+/** This login's newest comment that starts with the marker. Without a login, the newest marked comment. */
+const ownMarked = (comments, marker, login) => comments.filter((c) => c.body?.startsWith(marker) && (!login || c.author === login)).at(-1);
+
+/**
+ * Where pictures go on sites that keep them on a comment (Gitea, Forgejo): the comment upsert will update, made now
+ * with one line if there is none yet. upsert then finds it by the same marker and fills it in.
+ */
+export async function pictureComment(client, number, { marker = MARKER, me } = {}) {
+  const login = me === undefined ? await client.me() : me;
+  const existing = ownMarked(await client.comments(number), marker, login);
+  if (existing) return existing.id;
+  return (await client.createComment(number, `${marker}\n\nproof-pr is adding the checks now.`)).id;
+}
+
 /** Keep exactly one comment per marker per author: update it if it exists, otherwise add it. */
 export async function upsert(client, number, body, { marker = MARKER, commit, me } = {}) {
   const login = me === undefined ? await client.me() : me;
-  const existing = (await client.comments(number)).filter((c) => c.body?.startsWith(marker) && (!login || c.author === login)).at(-1);
+  const existing = ownMarked(await client.comments(number), marker, login);
   const clean = body
     .replace(/\r\n/g, '\n')
     .replace(new RegExp(`^\\s*${marker}\\s*`), '')

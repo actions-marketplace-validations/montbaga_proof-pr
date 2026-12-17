@@ -1,6 +1,14 @@
 const RETRY = new Set([429, 500, 502, 503, 504]);
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
+/** A site's error text as one short line: git's "remote:" prefixes and repeated lines are dropped. */
+function oneLine(msg) {
+  const text = typeof msg === 'string' ? msg : JSON.stringify(msg);
+  const lines = [...new Set(text.split('\n').map((l) => l.replace(/^\s*remote:\s*/, '').trim()).filter(Boolean))];
+  const line = lines.join(' ');
+  return line.length > 300 ? `${line.slice(0, 297)}...` : line;
+}
+
 /**
  * Calls one site's JSON API with a login. Waits and tries again after "too many requests" (429) and server errors.
  * A new comment (a POST whose path matches onceFor) is never sent twice after a server error: it may already be
@@ -46,11 +54,11 @@ export function makeRest({ name, base, auth, fetchImpl = globalThis.fetch, onceF
     }
     const text = await res.text();
     if (!res.ok) {
-      let msg = text.slice(0, 300);
+      let msg = text;
       try {
         msg = message(JSON.parse(text)) ?? msg;
       } catch {}
-      const err = new Error(`${name} said ${res.status}: ${typeof msg === 'string' ? msg : JSON.stringify(msg)}`);
+      const err = new Error(`${name} said ${res.status}: ${oneLine(msg)}`);
       err.status = res.status;
       throw err;
     }

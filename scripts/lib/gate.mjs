@@ -52,12 +52,19 @@ export async function gate({ env = process.env, api } = {}) {
   const r = `/repos/${owner}/${repo}`;
   const who = event.comment.user?.login;
 
+  // Gitea and Forgejo let only admins ask what someone else may do, so the run's own login cannot. Their event
+  // says it instead: the site puts the commenter's own permissions in "repository.permissions".
+  const fromEvent = inGiteaActions(env) ? event.repository?.permissions : undefined;
   let allowed;
-  try {
-    const p = await api('GET', `${r}/collaborators/${encodeURIComponent(who)}/permission`);
-    allowed = WRITE.has(p.permission) || WRITE.has(p.role_name);
-  } catch {
-    allowed = TEAM.has(event.comment.author_association);
+  if (fromEvent) {
+    allowed = Boolean(fromEvent.push || fromEvent.admin);
+  } else {
+    try {
+      const p = await api('GET', `${r}/collaborators/${encodeURIComponent(who)}/permission`);
+      allowed = WRITE.has(p.permission) || WRITE.has(p.role_name);
+    } catch {
+      allowed = TEAM.has(event.comment.author_association);
+    }
   }
   if (!allowed) return output({ run: 'false', why: `${who} does not have write access` });
 
