@@ -76,7 +76,7 @@
   <text x="1006.9" y="81" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" letter-spacing="1" fill="#c84b11">05 · CI</text>
   <circle class="pulse p5" cx="1150" cy="77" r="4.5" fill="#c84b11"/>
   <text x="972" y="122" class="sans" font-size="18" font-weight="800" fill="#0f181c">One comment</text>
-  <text x="972" y="146" class="sans" font-size="12.5" fill="rgba(15,24,28,0.68)">GitHub, GitLab and Azure</text>
-  <text x="972" y="164" class="sans" font-size="12.5" fill="rgba(15,24,28,0.68)">DevOps. Updated on every</text>
-  <text x="972" y="182" class="sans" font-size="12.5" fill="rgba(15,24,28,0.68)">push. Never blocks a merge.</text>
+  <text x="972" y="146" class="sans" font-size="12.5" fill="rgba(15,24,28,0.68)">GitHub, GitLab, Azure,</text>
+  <text x="972" y="164" class="sans" font-size="12.5" fill="rgba(15,24,28,0.68)">Gitea, Bitbucket. Updated</text>
+  <text x="972" y="182" class="sans" font-size="12.5" fill="rgba(15,24,28,0.68)">every push. Never blocks.</text>
 </svg>

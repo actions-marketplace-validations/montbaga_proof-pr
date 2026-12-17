@@ -263,3 +263,23 @@ test('a selector photographs just one part of the page', { skip: !browser && 'no
     r.cleanup();
   }
 });
+
+test('on Bitbucket, Gitea and Forgejo the pictures also go one under the other, because their comment column is narrow too', { skip: !browser && 'no Chrome or Edge on this computer' }, async () => {
+  const r = makeRepo();
+  try {
+    r.write('site/index.html', '<!doctype html><body style="margin:0"><div id="card" style="width:300px;height:120px;background:teal"></div></body>\n');
+    r.commit('card');
+    r.g('remote', 'add', 'origin', 'https://bitbucket.org/acme/widgets.git');
+    const s = await shots(r.dir, { page: ['index.html'], root: 'site', base: 'main', selector: '#card', env: {} });
+    assert.doesNotMatch(s.block, /\|---\|---\|/);
+    assert.match(s.block, /^After: this PR at `[0-9a-f]{7}`\n\n!\[after\]\(proof-pr-shot:\/\//m);
+    const side = await shots(r.dir, { page: ['index.html'], root: 'site', base: 'main', selector: '#card', env: {}, layout: 'side' });
+    assert.match(side.block, /\|---\|---\|/, '"layout": "side" still puts them side by side');
+
+    r.g('remote', 'set-url', 'origin', 'https://codeberg.org/acme/widgets.git');
+    const forgejo = await shots(r.dir, { page: ['index.html'], root: 'site', base: 'main', selector: '#card', env: {} });
+    assert.doesNotMatch(forgejo.block, /\|---\|---\|/, 'Codeberg runs Forgejo');
+  } finally {
+    r.cleanup();
+  }
+});

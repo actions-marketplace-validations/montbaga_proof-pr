@@ -158,6 +158,11 @@ export function listFiles(root, sha) {
   return git(root, ['ls-tree', '-r', '--name-only', '-z', sha]).split('\0').filter(Boolean);
 }
 
+/** The project's files as they are now: committed ones, plus new ones git does not ignore. Works before the first commit. */
+export function projectFiles(root) {
+  return git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).split('\0').filter(Boolean);
+}
+
 /** Does this exact word appear anywhere in the code at this commit? */
 export function grepHas(root, sha, word) {
   return gitOk(root, ['grep', '-q', '-I', '-w', '-F', '-e', word, sha, '--']);

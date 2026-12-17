@@ -185,6 +185,6 @@ export function shotPlan(setting, root, ch) {
 }
 
 /** Does the project have web pages? Then setup-ci turns automatic screenshots on. */
-export function hasWebPages(root) {
-  return listFiles(root, 'HEAD').some((f) => PAGE.test(f) && !NOT_A_PAGE.test(f));
+export function hasWebPages(files) {
+  return files.some((f) => PAGE.test(f) && !NOT_A_PAGE.test(f));
 }

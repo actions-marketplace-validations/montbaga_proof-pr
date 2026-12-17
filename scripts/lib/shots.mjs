@@ -63,12 +63,12 @@ export async function shots(cwd, opts = {}) {
   const ch = changeSet(root, baseRef);
   if (ch.baseSha === ch.headSha) throw new Error(`Nothing to compare: this branch has nothing that ${shownBase(baseRef)} does not have.`);
 
-  // Azure DevOps shows comments in a narrow column, where two pictures side by side become small.
-  // There they go one under the other, each as wide as the comment. "layout": "side" or "stacked" chooses.
+  // Azure DevOps, Bitbucket, Gitea and Forgejo show comments in a narrow column, where two pictures side by side
+  // become small. There they go one under the other, each as wide as the comment. "layout": "side" or "stacked" chooses.
   let stacked = opts.layout === 'stacked';
   if (!opts.layout) {
     try {
-      stacked = detect(root, opts.env ?? process.env)?.kind === 'azure';
+      stacked = ['azure', 'bitbucket', 'gitea'].includes(detect(root, opts.env ?? process.env)?.kind);
     } catch {}
   }
 

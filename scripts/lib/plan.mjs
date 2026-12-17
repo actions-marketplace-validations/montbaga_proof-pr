@@ -23,6 +23,11 @@ export function askText(kind, env = process.env) {
     return `click Run on the \`proof-pr-note\` job in ${where}`;
   }
   if (kind === 'azure') return 'open Checks on this pull request and click Queue next to `proof-pr-note`';
+  if (kind === 'gitea') return 'comment `/proof-pr` on this pull request';
+  if (kind === 'bitbucket') {
+    const pr = /^\d+$/.test(env.BITBUCKET_PR_ID ?? '') ? env.BITBUCKET_PR_ID : "this pull request's number";
+    return `open Pipelines, click Run pipeline, pick this branch and \`custom: proof-pr-note\`, and enter ${pr} as PR_ID`;
+  }
   return 'run `proof-pr note`, then `proof-pr post --yes`';
 }
 

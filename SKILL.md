@@ -1,6 +1,6 @@
 ---
 name: proof-pr
-description: Write a pull request note with real proof, on GitHub, GitLab or Azure DevOps. Runs the PR's tests on the old code and the new code, takes before-and-after screenshots of changed pages, fact-checks every file and code name in the note, lists hard-to-undo changes found by rules (not by the AI), scans for secrets, and posts one comment only after the user says yes. Works with any AI model. Can also set up the team's pipeline to refresh the proof on every push. Use only when the user types /proof-pr or asks for proof-pr by name.
+description: Write a pull request note with real proof, on GitHub, GitLab, Azure DevOps, Gitea, Forgejo or Bitbucket. Runs the PR's tests on the old code and the new code, takes before-and-after screenshots of changed pages, fact-checks every file and code name in the note, lists hard-to-undo changes found by rules (not by the AI), scans for secrets, and posts one comment only after the user says yes. Works with any AI model. Can also set up the team's pipeline to refresh the proof on every push. Use only when the user types /proof-pr or asks for proof-pr by name.
 argument-hint: "[PR number] [test command]"
 disable-model-invocation: true
 ---
@@ -71,17 +71,17 @@ Which model: users never need to know model names. With no setting, proof-pr use
 
 9. **Set it up for the whole team (offer once per project).** If the project has no `.claude/skills/proof-pr/` folder, ask: "Want proof-pr in this project for the whole team, with checks on every push?" Only if yes:
    - Screenshots are automatic for projects with web pages: each pull request photographs the pages it can make look different. `--page <file>` picks pages by hand, `--no-shots` turns them off.
-   - Ask in plain words which AI notes the team wants: "fast and low-cost" (the default), "the best quality" (`--ai-quality best`), or "our own model" (`--ai-model NAME`, plus `--ai-url ADDRESS` for their own server). If they do not know, keep the default and say they can change it later with one line. Then run `setup-ci --test auto` with that choice. It finds out whether the project is on GitHub, GitLab or Azure DevOps.
+   - Ask in plain words which AI notes the team wants: "fast and low-cost" (the default), "the best quality" (`--ai-quality best`), or "our own model" (`--ai-model NAME`, plus `--ai-url ADDRESS` for their own server). If they do not know, keep the default and say they can change it later with one line. Then run `setup-ci --test auto` with that choice. It finds out whether the project is on GitHub, GitLab, Azure DevOps, Gitea, Forgejo or Bitbucket. On their own Gitea or Forgejo server, add `--platform gitea`.
    - Show the user the files it wrote and the "Next" steps it printed. Nothing is committed. Commit and push only if the user asks.
    - Explain in plain words:
      - Every push to a pull request runs the checks (tests, screenshots, risk) and updates one comment. Free, no AI. The AI note goes into that same comment, above the checks, so there is one comment, not two.
      - Everyone who opens the project in their coding agent gets `/proof-pr` too.
      - With an AI key, the AI writes a note by itself once per pull request, when it is ready for review (never on drafts, never for forks). Teams can change this in `.proof-pr.json`: `"ai": { "auto": "once" }` (the default), `"every-push"`, or `"off"` (only on request).
-     - To get a new note written by the AI model: on GitHub, comment `/proof-pr` on the pull request (`/proof-pr refresh` for the checks only); on GitLab, click Run on the `proof-pr-note` job; on Azure DevOps, click Queue on the `proof-pr-note` check.
+     - To get a new note written by the AI model: on GitHub, Gitea or Forgejo, comment `/proof-pr` on the pull request (`/proof-pr refresh` for the checks only); on GitLab, click Run on the `proof-pr-note` job; on Azure DevOps, click Queue on the `proof-pr-note` check; on Bitbucket, run the `custom: proof-pr-note` pipeline with the pull request's number.
      - The AI note is optional: it only works when the project has a `PROOF_PR_AI_KEY` secret, and each note costs a little.
-     - GitLab needs a `PROOF_PR_GITLAB_TOKEN` variable; Azure DevOps needs the build validation policies and the "Contribute to pull requests" permission from the "Next" steps.
+     - GitLab needs a `PROOF_PR_GITLAB_TOKEN` variable; Bitbucket needs a `PROOF_PR_BITBUCKET_TOKEN` secured variable; Azure DevOps needs the build validation policies and the "Contribute to pull requests" permission from the "Next" steps. Gitea and Forgejo need Actions turned on and a runner.
      - Azure DevOps teams that keep secrets in a variable group (Pipelines, Library): run `setup-ci --variable-group NAME`. Both pipelines name the group, and the group must allow both.
 
-If posting fails because there is no login, tell the user which one to set up. GitHub: GH_TOKEN, GITHUB_TOKEN, the `gh` tool, or git's saved login. GitLab: PROOF_PR_GITLAB_TOKEN or git's saved login. Azure DevOps: PROOF_PR_AZURE_TOKEN (a personal access token) or git's saved login. Never ask them to paste a token into the chat.
+If posting fails because there is no login, tell the user which one to set up. GitHub: GH_TOKEN, GITHUB_TOKEN, the `gh` tool, or git's saved login. GitLab: PROOF_PR_GITLAB_TOKEN or git's saved login. Azure DevOps: PROOF_PR_AZURE_TOKEN (a personal access token) or git's saved login. Gitea and Forgejo: PROOF_PR_GITEA_TOKEN or git's saved login (on their own server, also PROOF_PR_PLATFORM=gitea). Bitbucket: PROOF_PR_BITBUCKET_TOKEN. Never ask them to paste a token into the chat.
 
 If the pull request is at a different commit than the local code, the tool refuses to post. Tell the user to push (or pull) first, then run `prove`, `shots` and `check` again.

@@ -3,8 +3,12 @@ import { git, commonDir } from './git.mjs';
 import { parseRemote, getToken, makeApi, whoAmI, listComments, uploadImages, MARKER } from './github.mjs';
 import { parseGitLabRemote, getGitLabToken, makeGitLabApi, gitlabClient } from './gitlab.mjs';
 import { parseAzureRemote, getAzureToken, makeAzureApi, azureClient } from './azure.mjs';
+import { inGiteaActions, parseGiteaRemote, getGiteaToken, makeGiteaApi, giteaClient } from './gitea.mjs';
+import { parseBitbucketRemote, getBitbucketAuth, makeBitbucketApi, bitbucketClient } from './bitbucket.mjs';
 
-// Which platform the project lives on (GitHub, GitLab or Azure DevOps), and one client shape for all three.
+// Which platform the project lives on (GitHub, GitLab, Azure DevOps, Gitea or Forgejo, Bitbucket Cloud), and one
+// client shape for all of them.
+export const PLATFORMS = 'GitHub, GitLab, Azure DevOps, Gitea, Forgejo or Bitbucket';
 
 function githubClient(api, { owner, repo }) {
   const r = `/repos/${owner}/${repo}`;
@@ -37,7 +41,10 @@ function githubClient(api, { owner, repo }) {
 export function detect(root, env = process.env) {
   const remote = git(root, ['remote', 'get-url', 'origin'], { allowFail: true });
   const url = remote.code === 0 ? remote.out.trim() : '';
-  const forced = env.PROOF_PR_PLATFORM;
+  const forced = env.PROOF_PR_PLATFORM === 'forgejo' ? 'gitea' : env.PROOF_PR_PLATFORM;
+  const giteaCi = inGiteaActions(env);
+  // Before GitHub: Gitea and Forgejo Actions say GITHUB_ACTIONS=true too, and their login must never go to GitHub.
+  if (forced === 'gitea' || (!forced && giteaCi)) return giteaWhere(url, env, giteaCi);
   if (forced === 'github' || (!forced && (env.GITHUB_ACTIONS === 'true' || env.GITHUB_REPOSITORY || /github\.com[:/]/i.test(url)))) {
     const name = env.GITHUB_REPOSITORY?.includes('/')
       ? { owner: env.GITHUB_REPOSITORY.split('/')[0], repo: env.GITHUB_REPOSITORY.split('/')[1] }
@@ -75,15 +82,64 @@ export function detect(root, env = process.env) {
       sign: '!',
     };
   }
+  if (forced === 'bitbucket' || (!forced && (env.BITBUCKET_BUILD_NUMBER || /bitbucket\.org[:/]/i.test(url)))) {
+    const name =
+      env.BITBUCKET_WORKSPACE && env.BITBUCKET_REPO_SLUG
+        ? { workspace: env.BITBUCKET_WORKSPACE, repo: env.BITBUCKET_REPO_SLUG }
+        : parseBitbucketRemote(url);
+    return name ? { kind: 'bitbucket', ...name, display: `${name.workspace}/${name.repo}`, label: 'pull request', sign: '#' } : null;
+  }
+  // Gitea and Forgejo run on any address. On your computer they are found by name, or by PROOF_PR_PLATFORM=gitea.
+  if (!forced && /gitea|forgejo|codeberg\.org/i.test(url)) return giteaWhere(url, env, false);
   return null;
+}
+
+/** Where a Gitea or Forgejo project is. In Gitea or Forgejo Actions, the run says; otherwise the remote does. */
+function giteaWhere(url, env, ci) {
+  const remote = parseGiteaRemote(url);
+  const [owner, repo] = ci && env.GITHUB_REPOSITORY?.includes('/') ? env.GITHUB_REPOSITORY.split('/') : [remote?.owner, remote?.repo];
+  const server = (ci && env.GITHUB_SERVER_URL) || env.PROOF_PR_GITEA_URL || remote?.server;
+  if (!owner || !repo || !server) return null;
+  const base = server.replace(/\/+$/, '');
+  return {
+    kind: 'gitea',
+    owner,
+    repo,
+    server: base,
+    apiBase: (ci && env.GITHUB_API_URL?.replace(/\/+$/, '')) || `${base}/api/v1`,
+    display: `${owner}/${repo}`,
+    label: 'pull request',
+    sign: '#',
+  };
 }
 
 /** A logged-in client for the project's platform, or a plain reason why not. */
 export function connect(root, { env = process.env, api } = {}) {
   const where = detect(root, env);
-  if (!where) return { where, client: null, reason: 'The "origin" remote is not on GitHub, GitLab or Azure DevOps, so there is nowhere to post.' };
+  if (!where) return { where, client: null, reason: nowhere };
   if (!api) {
-    if (where.kind === 'github') {
+    if (where.kind === 'gitea') {
+      const login = getGiteaToken(root, where.server, env);
+      if (!login) {
+        return {
+          where,
+          client: null,
+          reason:
+            'No Gitea or Forgejo login found. In Actions, pass the run\'s token as PROOF_PR_GITEA_TOKEN; on your computer set PROOF_PR_GITEA_TOKEN (an access token with the scopes write:issue and read:repository), or push once with git so it saves your login.',
+        };
+      }
+      api = makeGiteaApi(login.token, where.apiBase);
+    } else if (where.kind === 'bitbucket') {
+      const login = getBitbucketAuth(env);
+      if (!login) {
+        return {
+          where,
+          client: null,
+          reason: 'No Bitbucket login found. Set PROOF_PR_BITBUCKET_TOKEN: an access token with "Pull requests: Write" (and "Repositories: Write" for screenshots).',
+        };
+      }
+      api = makeBitbucketApi(login.header);
+    } else if (where.kind === 'github') {
       const login = getToken(root);
       if (!login) {
         return { where, client: null, reason: 'No GitHub login found. Set GH_TOKEN, sign in with the gh tool, or push once with git so it saves your login.' };
@@ -117,14 +173,30 @@ export function connect(root, { env = process.env, api } = {}) {
       api = makeGitLabApi(login.token, where.apiBase);
     }
   }
-  const make = { github: githubClient, gitlab: gitlabClient, azure: azureClient }[where.kind];
+  const make = { github: githubClient, gitlab: gitlabClient, azure: azureClient, gitea: giteaClient, bitbucket: bitbucketClient }[where.kind];
   return { where, client: make(api, where), api };
+}
+
+export const nowhere = `The "origin" remote is not on ${PLATFORMS}, so there is nowhere to post. On your own Gitea or Forgejo server, set PROOF_PR_PLATFORM=gitea.`;
+
+/** This login's newest comment that starts with the marker. Without a login, the newest marked comment. */
+const ownMarked = (comments, marker, login) => comments.filter((c) => c.body?.startsWith(marker) && (!login || c.author === login)).at(-1);
+
+/**
+ * Where pictures go on sites that keep them on a comment (Gitea, Forgejo): the comment upsert will update, made now
+ * with one line if there is none yet. upsert then finds it by the same marker and fills it in.
+ */
+export async function pictureComment(client, number, { marker = MARKER, me } = {}) {
+  const login = me === undefined ? await client.me() : me;
+  const existing = ownMarked(await client.comments(number), marker, login);
+  if (existing) return existing.id;
+  return (await client.createComment(number, `${marker}\n\nproof-pr is adding the checks now.`)).id;
 }
 
 /** Keep exactly one comment per marker per author: update it if it exists, otherwise add it. */
 export async function upsert(client, number, body, { marker = MARKER, commit, me } = {}) {
   const login = me === undefined ? await client.me() : me;
-  const existing = (await client.comments(number)).filter((c) => c.body?.startsWith(marker) && (!login || c.author === login)).at(-1);
+  const existing = ownMarked(await client.comments(number), marker, login);
   const clean = body
     .replace(/\r\n/g, '\n')
     .replace(new RegExp(`^\\s*${marker}\\s*`), '')
@@ -162,6 +234,14 @@ export function ciDefaults(env = process.env) {
           env.CI_MERGE_REQUEST_PROJECT_ID &&
           env.CI_MERGE_REQUEST_SOURCE_PROJECT_ID !== env.CI_MERGE_REQUEST_PROJECT_ID,
       ),
+    };
+  }
+  // Bitbucket Pipelines does not run for pull requests from forks.
+  if (env.BITBUCKET_PR_ID) {
+    return {
+      pr: env.BITBUCKET_PR_ID,
+      base: env.BITBUCKET_PR_DESTINATION_BRANCH ? `origin/${env.BITBUCKET_PR_DESTINATION_BRANCH}` : undefined,
+      fork: false,
     };
   }
   return {};

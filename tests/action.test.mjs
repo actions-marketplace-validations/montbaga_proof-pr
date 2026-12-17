@@ -19,7 +19,10 @@ import { MARKER } from '../scripts/lib/github.mjs';
 import { makeRepo, goodNote } from './helpers.mjs';
 
 const TOOL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
-const CI_ENV = ['CI', 'GITHUB_ACTIONS', 'GITHUB_REPOSITORY', 'GITHUB_EVENT_PATH', 'GITHUB_STEP_SUMMARY', 'TF_BUILD', 'GITLAB_CI'];
+const CI_ENV = [
+  'CI', 'GITHUB_ACTIONS', 'GITHUB_REPOSITORY', 'GITHUB_EVENT_PATH', 'GITHUB_STEP_SUMMARY', 'TF_BUILD', 'GITLAB_CI',
+  'GITEA_ACTIONS', 'FORGEJO_ACTIONS', 'BITBUCKET_BUILD_NUMBER', 'BITBUCKET_PR_ID',
+];
 
 function fakeGitHub({ comments = [], me = null, draft = false } = {}) {
   const calls = [];
@@ -435,6 +438,23 @@ test('setup-ci turns screenshots on by itself for a project with web pages, and 
     assert.equal(setupCi(r.dir, { env: {}, noShots: true }).config.shots, false);
     assert.match(wf(), /contents: read/);
     assert.equal(setupCi(r.dir, { env: {} }).config.shots, false, 'turned off stays off');
+  } finally {
+    r.cleanup();
+  }
+});
+
+test('setup-ci works in a new repository with nothing committed yet, and sees the files that are there', () => {
+  const r = makeRepo();
+  try {
+    r.g('remote', 'add', 'origin', 'https://bitbucket.org/acme/widgets.git');
+    r.g('checkout', '-q', '--orphan', 'fresh');
+    r.g('rm', '-r', '-q', '--cached', '.');
+    r.write('site/index.html', '<!doctype html><h1>Hi</h1>\n');
+    r.write('go.mod', 'module example.com/widgets\n');
+    const res = setupCi(r.dir, { env: {} });
+    assert.equal(res.kind, 'bitbucket');
+    assert.equal(res.config.shots, 'auto', 'the page is not committed, but it is there');
+    assert.equal(res.config.test, 'auto', 'go.mod is not committed, but it is there');
   } finally {
     r.cleanup();
   }
